@@ -7,7 +7,7 @@
 // @description:en Stable media downloader for X/Twitter with filename templates, local history, and media-view support.
 // @description:zh-CN 为 X/Twitter 推文提供稳定的图片、视频、GIF 下载按钮，支持文件名模板、本地下载历史和媒体页入口。
 // @description:zh-TW 為 X/Twitter 推文提供穩定的圖片、影片、GIF 下載按鈕，支援檔名模板、本地下載歷史和媒體頁入口。
-// @version      1.1.1
+// @version      1.2.0
 // @author       Fishknowsss
 // @namespace    https://greasyfork.org/users/1441951
 // @license      MIT
@@ -23,8 +23,8 @@
 // @grant        GM_xmlhttpRequest
 // @grant        GM_registerMenuCommand
 // @run-at       document-idle
-// @downloadURL https://update.greasyfork.org/scripts/572221/X%20easy%20Media%20Downloader.user.js
-// @updateURL https://update.greasyfork.org/scripts/572221/X%20easy%20Media%20Downloader.meta.js
+// @downloadURL https://raw.githubusercontent.com/fishknowsss/x-easy-media-downloader/main/X%20easy%20Media%20Downloader.user.js
+// @updateURL https://raw.githubusercontent.com/fishknowsss/x-easy-media-downloader/main/X%20easy%20Media%20Downloader.user.js
 // ==/UserScript==
 
 /* jshint esversion: 11 */
@@ -44,6 +44,7 @@
     const STORE_NAME = 'history';
     const BATCH_SCROLL_IDLE_LIMIT = 5;
     const BATCH_SCROLL_DELAY = 2000;
+    const ZIP_PART_BYTES = 64 * 1024 * 1024;
 
     const GRAPHQL = {
         queryId: 'zAz9764BcLZOJ0JU2wrd1A',
@@ -102,7 +103,7 @@
 
     const LANG = {
         'zh-CN': {
-            button: { idle: '下载媒体', loading: '下载中', done: '已下载', failed: '下载失败' },
+            button: { idle: '下载媒体', loading: '下载中', partial: '已下载部分媒体', done: '已下载', failed: '下载失败' },
             menu: {
                 openSettings: 'X_easyDownload: 打开设置',
                 clearHistory: 'X_easyDownload: 清空下载历史'
@@ -139,13 +140,14 @@
                 settingsSaved: '设置已保存',
                 historyCleared: '下载历史已清空',
                 historyDisabled: '本地历史已关闭',
-                graphFailed: '视频解析失败，稍后可重试',
+                historyFailed: '本地历史未能保存，本页仍可继续下载',
+                graphFailed: '部分媒体解析失败，请重试',
                 missingTweet: '当前页面未找到可识别的推文',
                 pickerNeedSelection: '请先选择要下载的媒体'
             }
         },
         en: {
-            button: { idle: 'Download media', loading: 'Downloading', done: 'Downloaded', failed: 'Download failed' },
+            button: { idle: 'Download media', loading: 'Downloading', partial: 'Partially downloaded', done: 'Downloaded', failed: 'Download failed' },
             menu: {
                 openSettings: 'X_easyDownload: Open settings',
                 clearHistory: 'X_easyDownload: Clear download history'
@@ -182,7 +184,8 @@
                 settingsSaved: 'Settings saved',
                 historyCleared: 'Download history cleared',
                 historyDisabled: 'Local history disabled',
-                graphFailed: 'Video resolution failed. Please retry later.',
+                historyFailed: 'History could not be saved. Downloads remain available.',
+                graphFailed: 'Could not resolve all media. Please retry.',
                 missingTweet: 'No recognizable tweet found on this page',
                 pickerNeedSelection: 'Select at least one media item before downloading'
             }
@@ -194,10 +197,11 @@
         dbPromise: null,
         historyCache: new Map(),
         graphCache: new Map(),
-        resolvedMediaCache: new Map(),
+        activePosts: new Set(),
+        collection: null,
         processingScheduled: false,
-        processingTimer: null,
-        isApplyingUiMutations: false
+        refreshAll: false,
+        dirtyArticles: new Set()
     };
 
     const isMobile = /android|iphone|ipad|mobile/i.test(navigator.userAgent);
@@ -213,7 +217,7 @@
         const fallback = LANG.en;
         const fromSource = path.split('.').reduce((value, key) => value && value[key], source);
         const value = fromSource || path.split('.').reduce((value, key) => value && value[key], fallback) || path;
-        return typeof value === 'string' ? value.replace(/X_easyDownload/g, 'X_easyMediaDownloader') : value;
+        return typeof value === 'string' ? value.replace(/X_easyDownload/g, 'X easy Media Downloader') : value;
     }
 
     function getBatchButtonText(stateName) {
@@ -257,8 +261,8 @@
 
     function getBatchCollectMessage(tweetCount) {
         return getLangCode() === 'zh-CN'
-            ? `正在采集推文：${tweetCount}`
-            : `Collecting tweets: ${tweetCount}`;
+            ? `已采集图片：${tweetCount}`
+            : `Images collected: ${tweetCount}`;
     }
 
     function getBatchResolveMessage(current, total, mediaCount) {
@@ -449,6 +453,7 @@
             .xedl-action-item { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; margin-inline-start: 4px; flex: 0 0 auto; overflow-anchor: none; contain: layout style paint; }
             .xedl-button, .xedl-floating-button { font: inherit; border: 0; cursor: pointer; color: rgb(83, 100, 113); background: transparent; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: color 0.18s ease, background-color 0.18s ease, transform 0.18s ease; }
             .xedl-button { width: 34px; height: 34px; border-radius: 999px; padding: 0; }
+            .xedl-button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
             .xedl-button:hover, .xedl-floating-button:hover { color: rgb(29, 155, 240); background: rgba(29, 155, 240, 0.1); }
             .xedl-button:active, .xedl-floating-button:active { transform: scale(0.97); }
             .xedl-button.xedl-state-loading, .xedl-floating-button.xedl-state-loading, .xedl-button.xedl-state-done, .xedl-floating-button.xedl-state-done { color: rgb(29, 155, 240); }
@@ -462,8 +467,10 @@
             .xedl-floating-button span { font-size: 13px; font-weight: 600; }
             #${TOAST_CONTAINER_ID} { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 2147483646; pointer-events: none; }
             .xedl-toast { min-width: 220px; max-width: 360px; background: rgba(15, 20, 25, 0.92); color: #fff; border-radius: 14px; padding: 12px 14px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.24); font-size: 13px; line-height: 1.45; opacity: 0; transform: translateY(8px); transition: opacity 0.18s ease, transform 0.18s ease; }
+            .xedl-toast-action { display: block; pointer-events: auto; font: inherit; margin-top: 8px; cursor: pointer; }
             .xedl-toast.xedl-visible { opacity: 1; transform: translateY(0); }
-            #${MODAL_ID} { position: fixed; inset: 0; z-index: 2147483645; display: flex; align-items: flex-start; justify-content: center; background: rgba(15, 20, 25, 0.56); padding: 20px; overflow-y: auto; }
+            #${MODAL_ID} { position: fixed; inset: 0; z-index: 2147483645; display: flex; align-items: flex-start; justify-content: center; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; box-sizing: border-box; background: transparent; padding: 20px; overflow-y: auto; }
+            #${MODAL_ID}::backdrop { background: rgba(15, 20, 25, 0.56); }
             .xedl-modal-card { width: min(560px, 100%); max-height: calc(100vh - 40px); overflow: auto; background: rgb(255, 255, 255); color: rgb(15, 20, 25); border-radius: 24px; box-shadow: 0 22px 70px rgba(0, 0, 0, 0.28); padding: 22px; margin: auto 0; }
             .xedl-modal-card.xedl-modal-card-wide { width: min(1280px, calc(100vw - 40px)); display: flex; flex-direction: column; overflow: hidden; }
             html[style*="color-scheme: dark"] .xedl-modal-card, html[data-color-mode="dark"] .xedl-modal-card { background: rgb(21, 32, 43); color: rgb(231, 233, 234); }
@@ -515,15 +522,26 @@
         ensureStyles();
         const container = ensureToastContainer();
         const toast = document.createElement('div');
+        toast.setAttribute('role', 'status');
         toast.className = 'xedl-toast';
-        toast.textContent = message;
+        const status = document.createElement('span');
+        status.textContent = message;
+        toast.appendChild(status);
         container.appendChild(toast);
         requestAnimationFrame(() => toast.classList.add('xedl-visible'));
         let timer = null;
 
         const api = {
+            action(label, handler) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'xedl-toast-action';
+                button.textContent = label;
+                button.onclick = () => { handler(); button.disabled = true; };
+                toast.appendChild(button);
+            },
             update(nextMessage, nextDuration = duration) {
-                toast.textContent = nextMessage;
+                status.textContent = nextMessage;
                 if (timer) {
                     window.clearTimeout(timer);
                     timer = null;
@@ -561,8 +579,9 @@
             };
             request.onsuccess = () => resolve(request.result);
             request.onerror = () => reject(request.error);
+            request.onblocked = () => reject(new Error('History database is busy'));
         });
-        return state.dbPromise;
+        return state.dbPromise.catch(error => { state.dbPromise = null; throw error; });
     }
 
     async function loadHistoryCache() {
@@ -578,44 +597,73 @@
             request.onsuccess = () => resolve(request.result || []);
             request.onerror = () => reject(request.error);
         });
-        state.historyCache = new Map(entries.map(entry => [entry.postId, entry]));
+        if (!state.config.rememberHistory) return;
+        for (const entry of entries) {
+            if (!state.historyCache.has(entry.postId)) state.historyCache.set(entry.postId, entry);
+        }
     }
 
-    async function markHistory(context, mediaCount) {
-        if (!state.config.rememberHistory || !context?.postId) return;
-        const entry = {
-            postId: context.postId,
-            downloadedAt: new Date().toISOString(),
-            mediaCount,
-            userId: context.userId || '',
-            userName: context.userName || '',
-            postTime: context.postTime || ''
-        };
+    function isMediaSaved(postId, item) {
+        return state.config.rememberHistory && !!state.historyCache.get(postId)?.mediaKeys?.includes(mediaKey(item));
+    }
+
+    function historyState(postId) {
+        const entry = state.config.rememberHistory && state.historyCache.get(postId);
+        if (!entry) return 'idle';
+        if (!entry.mediaKeys) return 'done'; // Older records only identify the post.
+        return entry.complete ? 'done' : 'partial';
+    }
+
+    async function markHistory(context, items, knownMedia) {
+        if (!state.config.rememberHistory || !context?.postId || !items.length) return;
+        function merge(previous) {
+            const keys = new Set([...(previous?.mediaKeys || []), ...items.map(mediaKey)]);
+            return { ...previous, ...context, downloadedAt: new Date().toISOString(), mediaCount: keys.size,
+                mediaKeys: [...keys], complete: knownMedia ? knownMedia.every(item => keys.has(mediaKey(item))) : !!previous?.complete };
+        }
+        const entry = merge(state.historyCache.get(context.postId));
         state.historyCache.set(context.postId, entry);
-        const db = await openDB();
-        await new Promise((resolve, reject) => {
-            const transaction = db.transaction(STORE_NAME, 'readwrite');
-            const store = transaction.objectStore(STORE_NAME);
-            const request = store.put(entry);
-            request.onsuccess = () => resolve();
-            request.onerror = () => reject(request.error);
-        });
-    }
-
-    function hasHistory(postId) {
-        return state.config.rememberHistory && state.historyCache.has(postId);
+        try {
+            const db = await openDB();
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE_NAME, 'readwrite');
+                const store = tx.objectStore(STORE_NAME);
+                const read = store.get(context.postId);
+                let updated;
+                read.onsuccess = () => {
+                    updated = merge({ ...entry, mediaKeys: [...entry.mediaKeys, ...(read.result?.mediaKeys || [])],
+                        complete: entry.complete || read.result?.complete });
+                    store.put(updated);
+                };
+                tx.oncomplete = () => {
+                    if (state.historyCache.get(context.postId) === entry) state.historyCache.set(context.postId, updated);
+                    resolve();
+                };
+                tx.onabort = () => reject(tx.error);
+            });
+        } catch (error) {
+            if (!state.historyWarningShown) showToast(t('toast.historyFailed'));
+            state.historyWarningShown = true;
+            console.warn(SCRIPT_ID, error);
+        }
     }
 
     async function clearHistory() {
-        state.historyCache.clear();
-        const db = await openDB();
-        await new Promise((resolve, reject) => {
-            const transaction = db.transaction(STORE_NAME, 'readwrite');
-            const store = transaction.objectStore(STORE_NAME);
-            const request = store.clear();
-            request.onsuccess = () => resolve();
-            request.onerror = () => reject(request.error);
-        });
+        try {
+            const db = await openDB();
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE_NAME, 'readwrite');
+                tx.objectStore(STORE_NAME).clear();
+                tx.oncomplete = resolve;
+                tx.onabort = () => reject(tx.error);
+            });
+            state.historyCache.clear();
+            processAll();
+            showToast(t('toast.historyCleared'));
+        } catch (error) {
+            console.warn(SCRIPT_ID, error);
+            showToast(t('toast.historyFailed'));
+        }
     }
 
     function createApiHeaders() {
@@ -728,7 +776,7 @@
         try {
             const target = new URL(url);
             if (target.hostname !== 'pbs.twimg.com') return url;
-            if (target.searchParams.has('name')) target.searchParams.set('name', 'orig');
+            if (target.pathname.startsWith('/media/')) target.searchParams.set('name', 'orig');
             return target.toString();
         } catch (error) {
             return url;
@@ -747,27 +795,28 @@
         }
     }
 
+    function mediaKey(item) {
+        if (item.typeLabel === 'photo') {
+            const match = item.url.match(/^https:\/\/pbs\.twimg\.com\/media\/([\w-]+)(?:\.[a-z0-9]+)?(?:[?#]|$)/i);
+            if (match) return 'photo:' + match[1];
+        }
+        if (item.typeLabel === 'gif' || item.typeLabel === 'video') {
+            const match = item.url.match(/^https:\/\/video\.twimg\.com\/(ext_tw_video|amplify_video|tweet_video)\/([\w-]+)(?:[./?#]|$)/i);
+            if (match) return match[1] + ':' + match[2];
+        }
+        return item.url;
+    }
+
     function dedupeMedia(items) {
-        const byUrl = new Map();
-        items.forEach(item => {
-            if (!item?.url) return;
-            const existing = byUrl.get(item.url);
-            if (!existing) {
-                byUrl.set(item.url, item);
-                return;
-            }
-
-            const merged = {
-                ...existing,
-                ...item
-            };
-
-            if (!existing.bitrate && item.bitrate) merged.bitrate = item.bitrate;
-            if (!existing.width && item.width) merged.width = item.width;
-            if (!existing.height && item.height) merged.height = item.height;
-            byUrl.set(item.url, merged);
-        });
-        return Array.from(byUrl.values());
+        const unique = new Map();
+        for (const item of items) {
+            if (!item?.url) continue;
+            const key = mediaKey(item);
+            const previous = unique.get(key);
+            // The first source supplies the download rendition and original order.
+            unique.set(key, previous ? { ...item, ...previous, previewUrl: previous.previewUrl || item.previewUrl } : item);
+        }
+        return Array.from(unique.values());
     }
 
     function hasQuoteCandidate(article, mainPostId) {
@@ -780,10 +829,10 @@
     function quickHasMedia(article) {
         return Boolean(
             article.querySelector('img[src*="pbs.twimg.com/media/"]') ||
-            article.querySelector('div[data-testid="videoPlayer"] video') ||
+            article.querySelector('div[data-testid="videoPlayer"]') ||
             article.querySelector('img[src*="tweet_video_thumb"]') ||
             article.querySelector('img[src*="ext_tw_video_thumb"]') ||
-            article.querySelector('img[src*="amplify_video_thumb"]')
+            article.querySelector('img[src*="amplify_video_thumb"], img[src*="amplify_tw_video_thumb"]')
         );
     }
 
@@ -876,7 +925,12 @@
             responseType: 'json'
         }).then(async res => {
             if (!res.ok) throw new Error(`GraphQL request failed with status ${res.status}`);
-            return res.json();
+            const payload = await res.json();
+            const tweet = getTweetResultObject(payload);
+            if (payload?.errors?.length || !(tweet?.legacy || tweet?.extended_entities || tweet?.card)) {
+                throw new Error('GraphQL request failed: missing tweet data');
+            }
+            return payload;
         });
 
         state.graphCache.set(postId, request);
@@ -984,39 +1038,29 @@
         return collectGraphMediaFromTweet(getTweetResultObject(payload));
     }
 
-    async function resolveMedia(context, article) {
-        if (context?.postId && state.resolvedMediaCache.has(context.postId)) {
-            return state.resolvedMediaCache.get(context.postId);
-        }
-
-        const domMedia = collectDomMedia(article);
-        const media = [...domMedia.images, ...domMedia.gifs];
-        const needsGraph = domMedia.hasVideoPlayer || domMedia.videoPlaceholders.length > 0 || media.length === 0;
-
-        if (!needsGraph || !context?.postId) {
-            const resolved = dedupeMedia(media);
-            if (context?.postId) state.resolvedMediaCache.set(context.postId, resolved);
-            return resolved;
-        }
-
+    async function resolveMedia(context, article, onPartial) {
+        const dom = article ? collectDomMedia(article) : null;
+        const media = dom ? [...dom.images, ...dom.gifs] : [];
+        const expectsVideo = dom?.hasVideoPlayer || dom?.videoPlaceholders.length > 0;
+        if (!context?.postId || (!expectsVideo && media.length)) return dedupeMedia(media);
+        let graph;
         try {
-            const payload = await fetchTweetDetail(context.postId);
-            const resolved = dedupeMedia([...media, ...collectGraphMedia(payload)]);
-            state.resolvedMediaCache.set(context.postId, resolved);
-            return resolved;
+            graph = collectGraphMedia(await fetchTweetDetail(context.postId));
         } catch (error) {
-            console.warn(`${SCRIPT_ID}: GraphQL resolution failed`, error);
-            if (domMedia.hasVideoPlayer || domMedia.videoPlaceholders.length > 0) showToast(t('toast.graphFailed'));
-            const resolved = dedupeMedia(media);
-            return resolved;
+            if (!media.length) throw error;
+            onPartial?.();
+            return dedupeMedia(media);
         }
-    }
 
-    function getVisibleMediaContexts() {
-        return Array.from(document.querySelectorAll('article[data-testid="tweet"]'))
-            .filter(article => quickHasMedia(article))
-            .map(article => getTweetContext(article))
-            .filter(context => context?.postId);
+        const available = dedupeMedia([...graph, ...media]);
+        const missingVideo = dom?.videoPlaceholders.length && !graph.some(item => item.typeLabel === 'video');
+        const unresolvedPlayer = expectsVideo && !available.some(item => item.typeLabel !== 'photo');
+        if (!graph.length || missingVideo || unresolvedPlayer) state.graphCache.delete(context.postId);
+        if (missingVideo || unresolvedPlayer) {
+            if (!available.length) throw new Error('GraphQL request failed: missing video');
+            onPartial?.();
+        }
+        return available;
     }
 
     function getBestSrc(img) {
@@ -1030,79 +1074,50 @@
         return img?.src || '';
     }
 
-    function collectVisibleBatchMediaItems() {
-        const profileUserId = getProfileMediaRouteUserId();
-        const seen = new Map();
-
-        document.querySelectorAll('img[src*="pbs.twimg.com"]').forEach(img => {
-            let url = getBestSrc(img);
-            if (!url || !url.includes('/media/')) return;
-            url = normalizeImageUrl(url);
-
+    function collectVisibleBatchMediaItems(profileUserId = getProfileMediaRouteUserId()) {
+        const column = document.querySelector('[data-testid="primaryColumn"]') || document.querySelector('main');
+        if (!column || !profileUserId) return [];
+        const items = [];
+        for (const img of column.querySelectorAll('a[href*="/status/"] img[src*="pbs.twimg.com/media/"]')) {
+            if (!img.closest('[data-testid="mediaGrid"], [data-testid="mediaGridItem"], [data-testid="cellInnerDiv"], article[data-testid="tweet"], [role="tabpanel"], section[role="region"], [role="list"]')) continue;
+            if (img.closest('aside, [role="complementary"], [data-testid="sidebarColumn"], [data-testid="card.wrapper"]')) continue;
             const anchor = img.closest('a[href*="/status/"]');
-            const parsed = parseTweetIdentifiers(anchor?.href || '') || null;
-            const sourceUserId = parsed?.userId || profileUserId || '';
-            const sourcePostId = parsed?.postId || '';
-
-            if (!seen.has(url)) {
-                seen.set(url, {
-                    url,
-                    typeLabel: 'photo',
-                    ext: getUrlExt(url),
-                    previewUrl: img.currentSrc || img.src || url,
-                    sourcePostId,
-                    sourceUserId,
-                    sourceUserName: sourceUserId,
-                    sourcePostTime: ''
-                });
-            }
-        });
-
-        return Array.from(seen.values());
+            const context = parseTweetIdentifiers(anchor.href);
+            if (context?.userId.toLowerCase() !== profileUserId.toLowerCase()) continue;
+            const url = normalizeImageUrl(getBestSrc(img));
+            items.push({
+                url, typeLabel: 'photo', ext: getUrlExt(url), previewUrl: img.currentSrc || img.src,
+                sourcePostId: context.postId, sourceUserId: context.userId,
+                sourceUserName: context.userId, sourcePostTime: ''
+            });
+        }
+        return dedupeMedia(items);
     }
 
     function getBatchButtonVisualState() {
         const items = collectVisibleBatchMediaItems();
-        if (!items.length) return 'idle';
-        return items.some(item => item.sourcePostId && hasHistory(item.sourcePostId)) ? 'done' : 'idle';
+        return items.length && items.every(item => isMediaSaved(item.sourcePostId, item)) ? 'done' : 'idle';
     }
 
-    async function collectBatchMediaItemsDuringScroll(progressToast) {
+    async function collectBatchMediaItemsDuringScroll(progressToast, job) {
         const targets = new Map();
         let stableRounds = 0;
-        let previousCount = 0;
-
-        while (stableRounds < BATCH_SCROLL_IDLE_LIMIT) {
-            collectVisibleBatchMediaItems().forEach(item => {
-                if (!targets.has(item.url)) {
-                    targets.set(item.url, item);
-                }
-            });
-
-            const currentCount = targets.size;
-            progressToast.update(getBatchCollectMessage(currentCount), 0);
-
-            if (currentCount > previousCount) {
-                previousCount = currentCount;
-                stableRounds = 0;
-            } else {
-                stableRounds += 1;
-            }
-
-            if (stableRounds >= BATCH_SCROLL_IDLE_LIMIT) break;
-
+        while (!job.cancelled && getProfileMediaRouteUserId().toLowerCase() === job.profile) {
+            const previousCount = targets.size;
+            for (const item of collectVisibleBatchMediaItems(job.profile)) targets.set(mediaKey(item), item);
+            progressToast.update(getBatchCollectMessage(targets.size), 0);
+            stableRounds = targets.size > previousCount ? 0 : stableRounds + 1;
+            if (job.finish || stableRounds >= BATCH_SCROLL_IDLE_LIMIT) return Array.from(targets.values());
             window.scrollBy(0, window.innerHeight);
             await sleep(BATCH_SCROLL_DELAY);
         }
-
-        return Array.from(targets.values());
+        return null;
     }
 
     function buildBatchArchiveName(mediaItems) {
-        const profileUserId = sanitizeFilenamePart(getProfileMediaRouteUserId() || mediaItems[0]?.sourceUserId || 'profile');
+        const first = mediaItems[0];
         return renderBatchZipTemplate(state.config.batchZipTemplate, {
-            userId: mediaItems[0]?.sourceUserId || profileUserId,
-            userName: mediaItems[0]?.sourceUserName || mediaItems[0]?.sourceUserId || profileUserId
+            userId: first.sourceUserId, userName: first.sourceUserName
         });
     }
 
@@ -1112,7 +1127,7 @@
         return parsed.isValid() ? parsed.format('YYYYMMDD_HHmmss') : '';
     }
 
-    function buildFilename(context, media, index, totalCount) {
+    function buildFilename(context, media, index, totalCount, template = state.config.filenameTemplate) {
         const tokens = {
             'user-id': sanitizeFilenamePart(context.userId || ''),
             'user-name': sanitizeFilenamePart(context.userName || ''),
@@ -1123,7 +1138,7 @@
             ext: sanitizeFilenamePart(media.ext || 'bin')
         };
 
-        let body = state.config.filenameTemplate.replace(/\{([^}]+)\}/g, (match, token) => {
+        let body = template.replace(/\{([^}]+)\}/g, (match, token) => {
             const value = tokens[token];
             return value === undefined ? '' : value;
         });
@@ -1135,10 +1150,12 @@
             .replace(/[._\-\s]+$/g, '');
 
         if (!body) body = `x_media_${context.postId || 'unknown'}`;
-        if (totalCount > 1 && !/\{index\}/.test(state.config.filenameTemplate)) {
+        const extension = '.' + (media.ext || 'bin');
+        if (body.toLowerCase().endsWith(extension.toLowerCase())) body = body.slice(0, -extension.length);
+        if (totalCount > 1 && !/\{index\}/.test(template)) {
             body += `-${index + 1}`;
         }
-        return `${body}.${media.ext || 'bin'}`;
+        return body + extension;
     }
 
     async function blobToUint8Array(blob) {
@@ -1170,7 +1187,7 @@
     }
 
     async function downloadAsZip(files, archiveName) {
-        const zipEntries = {};
+        const zipEntries = Object.create(null);
         for (const file of files) {
             zipEntries[file.filename] = await blobToUint8Array(file.blob);
         }
@@ -1183,6 +1200,41 @@
         });
 
         triggerDownload(new Blob([zipBuffer], { type: 'application/zip' }), archiveName);
+    }
+
+    async function saveZipParts(items, archiveName, filenameFor, progress, onSaved, allowPartial = false) {
+        let files = [];
+        let size = 0;
+        let part = 1;
+        let failures = 0;
+        async function flush(split) {
+            const suffix = split || part > 1 ? '-part-' + String(part).padStart(2, '0') : '';
+            progress.update(getPackingMessage(files.length), 0);
+            await downloadAsZip(files, archiveName.replace(/\.zip$/i, suffix + '.zip'));
+            const saved = files.map(file => file.item);
+            files = [];
+            size = 0;
+            part++;
+            await onSaved(saved);
+        }
+        for (const [index, item] of items.entries()) {
+            progress.update(getProgressMessage(index, items.length), 0);
+            let blob;
+            try {
+                blob = await fetchMediaBlob(item.url);
+            } catch (error) {
+                if (!allowPartial) throw error;
+                failures++;
+                console.warn(SCRIPT_ID, error);
+                continue;
+            }
+            if (files.length && size + blob.size > ZIP_PART_BYTES) await flush(true);
+            files.push({ blob, filename: filenameFor(item, index), item });
+            size += blob.size;
+        }
+        if (files.length) await flush(false);
+        if (failures === items.length) throw new Error(t('toast.downloadFailed'));
+        return failures;
     }
 
     function getErrorMessage(error) {
@@ -1208,11 +1260,11 @@
             : item.typeLabel === 'gif'
                 ? t('picker.singleGif')
                 : t('picker.singlePhoto');
-        const details = [typeText];
+        const details = [];
         if (item.width && item.height) details.push(`${item.width}×${item.height}`);
         return {
             title: `${index + 1}. ${typeText}`,
-            detail: details.join(' · ')
+            detail: details.join(' ')
         };
     }
 
@@ -1222,15 +1274,15 @@
         });
     }
 
-    function bindEscapeToClose(close) {
-        function onKeyDown(event) {
-            if (event.key !== 'Escape') return;
-            window.removeEventListener('keydown', onKeyDown);
-            close();
-        }
-
-        window.addEventListener('keydown', onKeyDown);
-        return () => window.removeEventListener('keydown', onKeyDown);
+    function mountDialog(modal, dismiss) {
+        modal.setAttribute('aria-labelledby', MODAL_ID + '-title');
+        document.body.appendChild(modal);
+        modal.addEventListener('cancel', event => {
+            event.preventDefault();
+            dismiss();
+        });
+        modal.addEventListener('xedl-dismiss', dismiss);
+        modal.showModal();
     }
 
     function openMediaPicker(context, items, options = {}) {
@@ -1240,14 +1292,16 @@
             const namespace = options.namespace || 'picker';
             const cancelText = getPickerText(namespace, 'cancel');
             const confirmText = getPickerText(namespace, 'confirm');
-            const titleText = getPickerText(namespace, 'title');
+            const savedCount = items.filter(item => isMediaSaved(context?.postId || item.sourcePostId, item)).length;
+            const progress = savedCount ? `${getLangCode() === 'zh-CN' ? '已下载' : 'Downloaded'} ${savedCount}/${items.length}` : '';
+            const titleText = [getPickerText(namespace, 'title'), progress].filter(Boolean).join(' — ');
             const mediaTitleText = getPickerText(namespace, 'mediaTitle');
 
-            const modal = document.createElement('div');
+            const modal = document.createElement('dialog');
             modal.id = MODAL_ID;
 
             modal.innerHTML = `
-                <div class="xedl-modal-card${options.wide ? ' xedl-modal-card-wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="${MODAL_ID}-title">
+                <div class="xedl-modal-card${options.wide ? ' xedl-modal-card-wide' : ''}">
                     <h2 id="${MODAL_ID}-title">${escapeHtml(titleText)}</h2>
                     <div class="xedl-field">
                         <label>${escapeHtml(mediaTitleText)}</label>
@@ -1264,14 +1318,12 @@
                 </div>
             `;
 
-            document.body.appendChild(modal);
-
             const mediaContainer = modal.querySelector(`#${MODAL_ID}-media`);
             const leftActions = modal.querySelector(`#${MODAL_ID}-actions-left`);
             items.forEach((item, index) => {
                 const meta = describeMediaItem(item, index);
                 const previewUrl = getMediaPreviewUrl(item);
-                const chip = meta.title.split('. ').slice(1).join('. ');
+                const saved = isMediaSaved(context?.postId || item.sourcePostId, item);
 
                 const card = document.createElement('div');
                 card.className = `xedl-media-card${previewUrl ? '' : ' xedl-no-preview'}`;
@@ -1280,7 +1332,7 @@
                 const input = document.createElement('input');
                 input.type = 'checkbox';
                 input.dataset.mediaIndex = String(index);
-                input.checked = true;
+                input.checked = savedCount === items.length || !saved;
 
                 const thumb = document.createElement('div');
                 thumb.className = 'xedl-media-thumb';
@@ -1288,7 +1340,7 @@
 
                 const chipNode = document.createElement('div');
                 chipNode.className = 'xedl-media-chip';
-                chipNode.textContent = chip;
+                chipNode.textContent = t('button.done');
 
                 const metaNode = document.createElement('div');
                 metaNode.className = 'xedl-media-meta';
@@ -1302,10 +1354,10 @@
                 descNode.textContent = meta.detail;
 
                 metaNode.appendChild(titleNode);
-                metaNode.appendChild(descNode);
+                if (meta.detail) metaNode.appendChild(descNode);
                 label.appendChild(input);
                 label.appendChild(thumb);
-                label.appendChild(chipNode);
+                if (saved) label.appendChild(chipNode);
                 label.appendChild(metaNode);
                 card.appendChild(label);
                 mediaContainer.appendChild(card);
@@ -1329,12 +1381,12 @@
             }
 
             function closePicker(result) {
-                unbindEscape();
+                modal.close();
                 modal.remove();
                 resolve(result);
             }
 
-            const unbindEscape = bindEscapeToClose(() => closePicker(null));
+            mountDialog(modal, () => closePicker(null));
 
             modal.addEventListener('click', event => {
                 if (event.target === modal) closePicker(null);
@@ -1347,7 +1399,10 @@
                     .filter(Number.isFinite);
 
                 if (selectedIndexes.length === 0) {
-                    showToast(t('toast.pickerNeedSelection'));
+                    const first = mediaContainer.querySelector('input');
+                    first.setCustomValidity(t('toast.pickerNeedSelection'));
+                    first.reportValidity();
+                    first.setCustomValidity('');
                     return;
                 }
 
@@ -1370,14 +1425,16 @@
     }
 
     function setButtonState(button, stateName, namespace = button.dataset.labelNamespace || 'button') {
-        button.classList.remove('xedl-state-idle', 'xedl-state-loading', 'xedl-state-done', 'xedl-state-failed');
+        if (button.dataset.visualState === stateName && button.lang === getLangCode()) return;
+        button.dataset.visualState = stateName;
+        button.lang = getLangCode();
+        button.classList.remove('xedl-state-partial', 'xedl-state-idle', 'xedl-state-loading', 'xedl-state-done', 'xedl-state-failed');
         button.classList.add(`xedl-state-${stateName}`);
 
         const iconWrap = button.querySelector('.xedl-icon');
         const label = button.querySelector('.xedl-label');
         if (!iconWrap) return;
 
-        const key = stateName === 'idle' ? 'idle' : stateName === 'done' ? 'done' : stateName;
         const icons = {
             idle: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><path d="M6.75 19.25H17.25" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"></path><path d="M12 4.25V14.75" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"></path><path d="M8.9 11.65L12 14.75L15.1 11.65" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"></path></svg>',
             loading: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><path d="M6.75 19.25H17.25" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"></path><path d="M12 4.25V14.75" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"></path><path d="M8.9 11.65L12 14.75L15.1 11.65" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"></path></svg>',
@@ -1385,8 +1442,8 @@
             failed: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><circle cx="12" cy="12" r="8.25" stroke="currentColor" stroke-width="1.9"></circle><path d="M12 8.2V12.4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"></path><circle cx="12" cy="15.9" r="1.1" fill="currentColor" stroke="none"></circle></svg>'
         };
 
-        iconWrap.innerHTML = icons[stateName];
-        const text = getButtonStateText(namespace, key);
+        iconWrap.innerHTML = icons[stateName] || icons.idle;
+        const text = getButtonStateText(namespace, stateName);
         if (label) label.textContent = text;
         button.setAttribute('aria-label', text);
         button.title = text;
@@ -1409,13 +1466,19 @@
             return;
         }
 
+        if (state.activePosts.has(context.postId)) return;
+        state.activePosts.add(context.postId);
         setButtonState(triggerButton, 'loading');
         let progressToast = showToast(t('toast.resolving'), 0);
 
         try {
-            const media = await resolveMedia(context, article);
+            let complete = true;
+            const media = await resolveMedia(context, article, () => {
+                complete = false;
+                showToast(t('toast.graphFailed'));
+            });
             if (!media.length) {
-                setButtonState(triggerButton, hasHistory(context.postId) ? 'done' : 'idle');
+                setButtonState(triggerButton, historyState(context.postId));
                 progressToast.close();
                 showToast(t('toast.noMedia'));
                 return;
@@ -1427,60 +1490,60 @@
                 progressToast.close();
                 const picked = await openMediaPicker(context, media);
                 if (!picked) {
-                    setButtonState(triggerButton, hasHistory(context.postId) ? 'done' : 'idle');
+                    setButtonState(triggerButton, historyState(context.postId));
                     return;
                 }
                 selectedItems = picked;
                 progressToast = showToast(t('toast.downloading'), 0);
             }
 
+            const filenameFor = item => buildFilename(context, item, media.indexOf(item), media.length);
+            const record = items => markHistory(context, items, complete ? media : null);
             if (selectedItems.length > 1 && isMobile && state.config.zipOnMobile) {
-                const files = [];
-                progressToast.update(getProgressMessage(0, selectedItems.length), 0);
-                for (let index = 0; index < selectedItems.length; index += 1) {
-                    files.push({
-                        blob: await fetchMediaBlob(selectedItems[index].url),
-                        filename: buildFilename(context, selectedItems[index], index, selectedItems.length)
-                    });
-                    progressToast.update(getProgressMessage(index + 1, selectedItems.length), 0);
-                }
-                progressToast.update(getPackingMessage(selectedItems.length), 0);
-                const archiveName = `${sanitizeFilenamePart(context.userId || 'twitter')}_${sanitizeFilenamePart(context.postId || 'media')}.zip`;
-                await downloadAsZip(files, archiveName);
+                const archiveName = sanitizeFilenamePart(context.userId || 'twitter') + '_' + context.postId + '.zip';
+                await saveZipParts(selectedItems, archiveName, filenameFor, progressToast, record);
             } else {
-                for (let index = 0; index < selectedItems.length; index += 1) {
+                for (const [index, item] of selectedItems.entries()) {
                     progressToast.update(getProgressMessage(index, selectedItems.length), 0);
-                    const blob = await fetchMediaBlob(selectedItems[index].url);
-                    const filename = buildFilename(context, selectedItems[index], index, selectedItems.length);
-                    triggerDownload(blob, filename);
+                    triggerDownload(await fetchMediaBlob(item.url), filenameFor(item));
+                    await record([item]);
                     progressToast.update(getProgressMessage(index + 1, selectedItems.length), 0);
                     await sleep(110);
                 }
             }
-
-            if (state.config.rememberHistory) await markHistory(context, selectedItems.length);
-            setButtonState(triggerButton, 'done');
+            setButtonState(triggerButton, state.config.rememberHistory ? historyState(context.postId) : 'done');
             progressToast.close();
             showToast(t('toast.downloadDone'));
         } catch (error) {
             console.error(`${SCRIPT_ID}: download failed`, error);
-            setButtonState(triggerButton, hasHistory(context.postId) ? 'done' : 'failed');
+            setButtonState(triggerButton, 'failed');
             progressToast.close();
             showToast(`${t('toast.downloadFailedReason')} ${getErrorMessage(error)}`);
             window.setTimeout(() => {
-                if (triggerButton.isConnected) setButtonState(triggerButton, hasHistory(context.postId) ? 'done' : 'idle');
+                if (triggerButton.isConnected && triggerButton.dataset.visualState === 'failed') scheduleProcess();
             }, 2600);
+        } finally {
+            state.activePosts.delete(context.postId);
         }
     }
 
     async function downloadBatchMediaFromProfile(triggerButton) {
+        if (state.collection) return;
+        const job = { profile: getProfileMediaRouteUserId().toLowerCase(), finish: false, cancelled: false };
+        state.collection = job;
         triggerButton.disabled = true;
         setButtonState(triggerButton, 'loading', 'batchButton');
 
         let progressToast = showToast(getBatchCollectMessage(0), 0);
 
         try {
-            const items = await collectBatchMediaItemsDuringScroll(progressToast);
+            progressToast.action(getLangCode() === 'zh-CN' ? '结束采集并预览' : 'Finish and preview', () => { job.finish = true; });
+            const items = await collectBatchMediaItemsDuringScroll(progressToast, job);
+            if (items === null) {
+                progressToast.close();
+                setButtonState(triggerButton, getBatchButtonVisualState(), 'batchButton');
+                return;
+            }
             if (!items.length) {
                 progressToast.close();
                 setButtonState(triggerButton, getBatchButtonVisualState(), 'batchButton');
@@ -1490,6 +1553,7 @@
 
             progressToast.close();
             const uniquePostIds = new Set(items.map(item => item.sourcePostId).filter(Boolean));
+            job.pickerOpen = true;
             const pickedItems = await openMediaPicker(null, items, {
                 namespace: 'batchPicker',
                 statsText: getBatchPickerStatsText(uniquePostIds.size, items.length),
@@ -1497,71 +1561,27 @@
                 wide: true
             });
 
-            if (!pickedItems) {
+            job.pickerOpen = false;
+            if (!pickedItems || job.cancelled) {
                 setButtonState(triggerButton, getBatchButtonVisualState(), 'batchButton');
                 return;
             }
 
             progressToast = showToast(getBatchPreparingMessage(), 0);
 
-            const files = [];
-            const downloadFailures = [];
-            for (let index = 0; index < pickedItems.length; index += 1) {
-                progressToast.update(getProgressMessage(index, pickedItems.length), 0);
-                const item = pickedItems[index];
-                try {
-                    const successIndex = files.length;
-                    files.push({
-                        blob: await fetchMediaBlob(item.url),
-                        filename: buildFilename({
-                            postId: item.sourcePostId,
-                            userId: item.sourceUserId,
-                            userName: item.sourceUserName,
-                            postTime: item.sourcePostTime
-                        }, item, successIndex, pickedItems.length)
-                    });
-                } catch (error) {
-                    console.warn(`${SCRIPT_ID}: batch media fetch failed`, error);
-                    downloadFailures.push({ item, error });
-                }
-                progressToast.update(getProgressMessage(index + 1, pickedItems.length), 0);
-            }
-
-            if (!files.length) {
-                throw new Error(t('toast.downloadFailed'));
-            }
-
-            progressToast.update(getBatchPackingMessage(files.length), 0);
-            await downloadAsZip(files, buildBatchArchiveName(pickedItems));
-
-            if (state.config.rememberHistory) {
-                const selectedCounts = new Map();
-                pickedItems.forEach(item => {
-                    if (downloadFailures.some(entry => entry.item.url === item.url && entry.item.sourcePostId === item.sourcePostId)) {
-                        return;
-                    }
-                    if (!item.sourcePostId) return;
-                    selectedCounts.set(item.sourcePostId, (selectedCounts.get(item.sourcePostId) || 0) + 1);
-                });
-
-                for (const [postId, mediaCount] of selectedCounts.entries()) {
-                    const sample = pickedItems.find(item => item.sourcePostId === postId);
-                    if (sample) {
-                        await markHistory({
-                            postId,
-                            userId: sample.sourceUserId,
-                            userName: sample.sourceUserName,
-                            postTime: sample.sourcePostTime
-                        }, mediaCount);
-                    }
-                }
-            }
-
+            const contextFor = item => ({
+                postId: item.sourcePostId, userId: item.sourceUserId,
+                userName: item.sourceUserName, postTime: item.sourcePostTime
+            });
+            const failedCount = await saveZipParts(pickedItems, buildBatchArchiveName(pickedItems),
+                (item, index) => buildFilename(contextFor(item), item, index, pickedItems.length),
+                progressToast, async saved => {
+                    for (const item of saved) await markHistory(contextFor(item), [item]);
+                }, true);
             progressToast.close();
-            const failedCount = downloadFailures.length;
             setButtonState(triggerButton, 'done', 'batchButton');
             processAll();
-            showToast(failedCount > 0 ? getBatchPartialFailedMessage(files.length, failedCount) : getBatchDoneMessage());
+            showToast(failedCount > 0 ? getBatchPartialFailedMessage(pickedItems.length - failedCount, failedCount) : getBatchDoneMessage());
         } catch (error) {
             console.error(`${SCRIPT_ID}: batch download failed`, error);
             progressToast.close();
@@ -1571,12 +1591,16 @@
                 if (triggerButton.isConnected) setButtonState(triggerButton, getBatchButtonVisualState(), 'batchButton');
             }, 2600);
         } finally {
+            if (state.collection === job) state.collection = null;
             triggerButton.disabled = false;
+            if (!job.cancelled && document.activeElement === document.body && triggerButton.isConnected) {
+                triggerButton.focus({ preventScroll: true });
+            }
         }
     }
 
     function closeSettings() {
-        document.getElementById(MODAL_ID)?.remove();
+        document.getElementById(MODAL_ID)?.dispatchEvent(new Event('xedl-dismiss'));
     }
 
     function stopEventBubble(event) {
@@ -1594,7 +1618,6 @@
     async function warmupTweetMedia(article) {
         const context = getTweetContext(article);
         if (!context?.postId) return;
-        if (state.resolvedMediaCache.has(context.postId)) return;
         try {
             await resolveMedia(context, article);
         } catch (error) {
@@ -1606,14 +1629,14 @@
         ensureStyles();
         closeSettings();
 
-        const modal = document.createElement('div');
+        const modal = document.createElement('dialog');
         modal.id = MODAL_ID;
         modal.innerHTML = `
-            <div class="xedl-modal-card" role="dialog" aria-modal="true" aria-labelledby="${MODAL_ID}-title">
+            <div class="xedl-modal-card">
                 <h2 id="${MODAL_ID}-title">${getBatchZipModalText('title')}</h2>
                 <div class="xedl-field">
                     <label for="${MODAL_ID}-zip-template">${getBatchZipModalText('template')}</label>
-                    <textarea id="${MODAL_ID}-zip-template" spellcheck="false"></textarea>
+                    <textarea id="${MODAL_ID}-zip-template" autofocus spellcheck="false"></textarea>
                     <div class="xedl-hint">${getBatchZipModalText('templateHint')}</div>
                     <div class="xedl-preview"><strong>${getBatchZipModalText('preview')}:</strong> <span id="${MODAL_ID}-zip-preview"></span></div>
                 </div>
@@ -1629,15 +1652,13 @@
             </div>
         `;
 
-        document.body.appendChild(modal);
-
         const templateInput = modal.querySelector(`#${MODAL_ID}-zip-template`);
         const preview = modal.querySelector(`#${MODAL_ID}-zip-preview`);
-        const unbindEscape = bindEscapeToClose(closeModal);
+        mountDialog(modal, closeModal);
 
         function closeModal() {
-            unbindEscape();
-            closeSettings();
+            modal.close();
+            modal.remove();
         }
 
         function updatePreview() {
@@ -1675,14 +1696,14 @@
         ensureStyles();
         closeSettings();
 
-        const modal = document.createElement('div');
+        const modal = document.createElement('dialog');
         modal.id = MODAL_ID;
         modal.innerHTML = `
-            <div class="xedl-modal-card" role="dialog" aria-modal="true" aria-labelledby="${MODAL_ID}-title">
+            <div class="xedl-modal-card">
                 <h2 id="${MODAL_ID}-title">${t('modal.title')}</h2>
                 <div class="xedl-field">
                     <label for="${MODAL_ID}-template">${t('modal.template')}</label>
-                    <textarea id="${MODAL_ID}-template" spellcheck="false"></textarea>
+                    <textarea id="${MODAL_ID}-template" autofocus spellcheck="false"></textarea>
                     <div class="xedl-hint">${t('modal.templateHint')}</div>
                     <div class="xedl-preview"><strong>${t('modal.preview')}:</strong> <span id="${MODAL_ID}-preview"></span></div>
                 </div>
@@ -1703,17 +1724,15 @@
             </div>
         `;
 
-        document.body.appendChild(modal);
-
         const templateInput = modal.querySelector(`#${MODAL_ID}-template`);
         const rememberInput = modal.querySelector(`#${MODAL_ID}-remember`);
         const zipInput = modal.querySelector(`#${MODAL_ID}-zip`);
         const preview = modal.querySelector(`#${MODAL_ID}-preview`);
-        const unbindEscape = bindEscapeToClose(closeModal);
+        mountDialog(modal, closeModal);
 
         function closeModal() {
-            unbindEscape();
-            closeSettings();
+            modal.close();
+            modal.remove();
         }
 
         function updatePreview() {
@@ -1723,18 +1742,8 @@
                 postId: '1900000000000000000',
                 postTime: '2026-04-02T12:34:56.000Z'
             };
-            const tokens = {
-                'user-id': sample.userId,
-                'user-name': sample.userName,
-                'post-id': sample.postId,
-                'post-time': formatPostTime(sample.postTime),
-                'media-type': 'photo',
-                index: '1',
-                ext: 'jpg'
-            };
-            let body = (templateInput.value || DEFAULT_CONFIG.filenameTemplate).replace(/\{([^}]+)\}/g, (match, token) => tokens[token] ?? '');
-            body = sanitizeFilenamePart(body) || 'sample_media';
-            preview.textContent = `${body}.jpg`;
+            preview.textContent = buildFilename(sample, { typeLabel: 'photo', ext: 'jpg' }, 0, 1,
+                templateInput.value || DEFAULT_FILENAME_TEMPLATE);
         }
 
         templateInput.value = state.config.filenameTemplate;
@@ -1754,11 +1763,7 @@
             updatePreview();
         });
 
-        modal.querySelector(`#${MODAL_ID}-clear`).addEventListener('click', async () => {
-            await clearHistory();
-            processAll();
-            showToast(t('toast.historyCleared'));
-        });
+        modal.querySelector(`#${MODAL_ID}-clear`).addEventListener('click', clearHistory);
 
         modal.querySelector(`#${MODAL_ID}-cancel`).addEventListener('click', closeModal);
         modal.querySelector(`#${MODAL_ID}-save`).addEventListener('click', async () => {
@@ -1771,8 +1776,14 @@
             const rememberChanged = state.config.rememberHistory !== nextConfig.rememberHistory;
             saveConfig(nextConfig);
             if (rememberChanged) {
-                if (nextConfig.rememberHistory) await loadHistoryCache();
-                else {
+                if (nextConfig.rememberHistory) {
+                    try {
+                        await loadHistoryCache();
+                    } catch (error) {
+                        console.warn(SCRIPT_ID, error);
+                        showToast(t('toast.historyFailed'));
+                    }
+                } else {
                     state.historyCache.clear();
                     showToast(t('toast.historyDisabled'));
                 }
@@ -1788,9 +1799,13 @@
         if (!actionGroup) return;
         const existingButton = actionGroup.querySelector('.xedl-button');
         if (existingButton) {
+            if (!quickHasMedia(article) && !existingButton.classList.contains('xedl-state-loading')) {
+                existingButton.closest('.xedl-action-item')?.remove();
+                return;
+            }
             if (!existingButton.classList.contains('xedl-state-loading')) {
                 const currentContext = getTweetContext(article);
-                setButtonState(existingButton, currentContext?.postId && hasHistory(currentContext.postId) ? 'done' : 'idle');
+                setButtonState(existingButton, historyState(currentContext?.postId));
             }
             return;
         }
@@ -1803,9 +1818,7 @@
         actionGroup.appendChild(wrapper);
 
         const context = getTweetContext(article);
-        if (context?.postId && hasHistory(context.postId)) {
-            setButtonState(button, 'done');
-        }
+        if (context) setButtonState(button, historyState(context.postId));
 
         button.addEventListener('mouseenter', () => {
             warmupTweetMedia(article);
@@ -1844,7 +1857,7 @@
             if (existingButton && !existingButton.classList.contains('xedl-state-loading')) {
                 const currentArticle = findActiveMediaArticle();
                 const currentContext = currentArticle ? getTweetContext(currentArticle) : parseTweetIdentifiers(location.href);
-                setButtonState(existingButton, currentContext?.postId && hasHistory(currentContext.postId) ? 'done' : 'idle');
+                setButtonState(existingButton, historyState(currentContext?.postId));
             }
             return;
         }
@@ -1858,16 +1871,13 @@
 
         const article = findActiveMediaArticle();
         const context = article ? getTweetContext(article) : parseTweetIdentifiers(location.href);
-        if (context?.postId && hasHistory(context.postId)) setButtonState(button, 'done');
+        if (context) setButtonState(button, historyState(context.postId));
 
         button.addEventListener('click', event => {
             blockDefaultAndBubble(event);
             const activeArticle = findActiveMediaArticle();
-            if (!activeArticle) {
-                showToast(t('toast.missingTweet'));
-                return;
-            }
-            downloadTweetMedia(getTweetContext(activeArticle), activeArticle, button);
+            const context = activeArticle ? getTweetContext(activeArticle) : parseTweetIdentifiers(location.href);
+            downloadTweetMedia(context, activeArticle, button);
         }, true);
 
         button.addEventListener('contextmenu', event => {
@@ -1911,27 +1921,32 @@
         }, true);
     }
 
-    function processAll() {
-        state.isApplyingUiMutations = true;
+    function processAll(articles = document.querySelectorAll('article[data-testid="tweet"]')) {
         ensureStyles();
-        try {
-            document.querySelectorAll('article[data-testid="tweet"]').forEach(article => createTimelineButton(article));
-            upsertFloatingButton();
-            upsertBatchFloatingButton();
-        } finally {
-            requestAnimationFrame(() => {
-                state.isApplyingUiMutations = false;
-            });
+        for (const article of articles) {
+            if (article.isConnected) createTimelineButton(article);
         }
+        upsertFloatingButton();
+        upsertBatchFloatingButton();
     }
 
-    function scheduleProcess() {
+    function scheduleProcess(articles) {
+        if (state.collection && state.collection.profile !== getProfileMediaRouteUserId().toLowerCase()) {
+            state.collection.cancelled = true;
+            if (state.collection.pickerOpen) closeSettings();
+        }
+        if (articles) {
+            for (const article of articles) state.dirtyArticles.add(article);
+        } else {
+            state.refreshAll = true;
+        }
         if (state.processingScheduled) return;
         state.processingScheduled = true;
-        window.clearTimeout(state.processingTimer);
-        state.processingTimer = window.setTimeout(() => {
+        window.setTimeout(() => {
             state.processingScheduled = false;
-            processAll();
+            processAll(state.refreshAll ? undefined : state.dirtyArticles);
+            state.dirtyArticles.clear();
+            state.refreshAll = false;
         }, 40);
     }
 
@@ -1942,55 +1957,43 @@
         return Boolean(node.closest(`#${MODAL_ID}, #${TOAST_CONTAINER_ID}, .xedl-action-item, .xedl-floating-wrap, .xedl-batch-floating-wrap`));
     }
 
-    function mutationNeedsProcessing(mutations) {
-        for (const mutation of mutations) {
-            if (isOwnInjectedNode(mutation.target)) continue;
-            for (const node of mutation.addedNodes) {
-                if (!(node instanceof Element)) continue;
-                if (isOwnInjectedNode(node)) continue;
-                if (
-                    node.matches?.('article[data-testid="tweet"]') ||
-                    node.querySelector?.('article[data-testid="tweet"]') ||
-                    node.matches?.('main, section, [data-testid="primaryColumn"], [aria-label="Timeline: Your Home Timeline"]')
-                ) {
-                    return true;
-                }
-            }
-            for (const node of mutation.removedNodes) {
-                if (!(node instanceof Element)) continue;
-                if (isOwnInjectedNode(node)) continue;
-                if (
-                    node.matches?.('article[data-testid="tweet"]') ||
-                    node.querySelector?.('article[data-testid="tweet"]') ||
-                    node.matches?.(`#${FLOATING_BUTTON_ID}`) ||
-                    node.querySelector?.(`#${FLOATING_BUTTON_ID}`)
-                ) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
     function registerMenuCommands() {
         if (typeof GM_registerMenuCommand !== 'function') return;
         GM_registerMenuCommand(t('menu.openSettings'), openSettings);
-        GM_registerMenuCommand(t('menu.clearHistory'), async () => {
-            await clearHistory();
-            processAll();
-            showToast(t('toast.historyCleared'));
-        });
+        GM_registerMenuCommand(t('menu.clearHistory'), clearHistory);
     }
 
     function observePage() {
+        const articleSelector = 'article[data-testid="tweet"]';
+        let previousPath = location.pathname;
         const observer = new MutationObserver(mutations => {
-            if (state.isApplyingUiMutations) return;
-            if (!mutationNeedsProcessing(mutations)) return;
-            scheduleProcess();
+            if (location.pathname !== previousPath) {
+                previousPath = location.pathname;
+                scheduleProcess();
+                return;
+            }
+            const changed = new Set();
+            let profileMediaChanged = false;
+            for (const mutation of mutations) {
+                if (isOwnInjectedNode(mutation.target)) continue;
+                const nodes = [...mutation.addedNodes, ...mutation.removedNodes]
+                    .filter(node => node instanceof Element && !isOwnInjectedNode(node));
+                if (mutation.type !== 'attributes' && !nodes.length) continue;
+                const parent = mutation.target.closest?.(articleSelector);
+                if (parent) changed.add(parent);
+                for (const node of nodes) {
+                    if (!node.isConnected) continue;
+                    if (node.matches(articleSelector)) changed.add(node);
+                    else node.querySelectorAll(articleSelector).forEach(article => changed.add(article));
+                }
+                if (isProfileMediaRoute()) profileMediaChanged = true;
+            }
+            if (changed.size || profileMediaChanged) scheduleProcess(changed);
         });
-        observer.observe(document.body, { childList: true, subtree: true });
+        observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'srcset', 'poster'] });
 
-        window.addEventListener('load', scheduleProcess);
+        window.addEventListener('load', () => scheduleProcess());
+        window.navigation?.addEventListener('currententrychange', () => scheduleProcess());
         window.addEventListener('popstate', () => scheduleProcess());
         window.addEventListener('hashchange', () => scheduleProcess());
 
@@ -2012,9 +2015,14 @@
     async function init() {
         ensureStyles();
         registerMenuCommands();
-        await loadHistoryCache();
         observePage();
         scheduleProcess();
+        try {
+            await loadHistoryCache();
+            scheduleProcess();
+        } catch (error) {
+            console.warn(SCRIPT_ID, error);
+        }
     }
 
     init().catch(error => {

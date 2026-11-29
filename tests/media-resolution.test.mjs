@@ -7,7 +7,7 @@ const source = readFileSync(new URL('../X easy Media Downloader.user.js', import
 
 // Execute the production functions in their actual closure, stopping before startup.
 // Network access and userscript downloads are never available to this harness.
-function harness(gmRequest = () => { throw new Error('Unexpected request'); }) {
+function harness(gmRequest = () => { throw new Error('Unexpected request'); }, globals = {}) {
     const startup = '    init().catch(error => {';
     assert.equal(source.split(startup).length, 2, 'Expected one bootstrap seam');
     const context = {
@@ -15,12 +15,12 @@ function harness(gmRequest = () => { throw new Error('Unexpected request'); }) {
         navigator: { userAgent: 'test', language: 'en' },
         location: { hostname: 'x.com', pathname: '/test/status/123', href: 'https://x.com/test/status/123' },
         localStorage: { getItem: () => null },
-        document: { cookie: '' },
+        document: { cookie: '', documentElement: { lang: 'en' } },
         console: { warn() {}, error() {} },
-        GM_xmlhttpRequest: gmRequest,
+        GM_xmlhttpRequest: gmRequest, ...globals,
     };
     vm.runInNewContext(source.replace(startup,
-        `    globalThis.core = { collectDomMedia, collectGraphMedia, pickBestVideoVariant, resolveMedia, state };\n    return;\n${startup}`), context);
+        `    globalThis.core = { collectDomMedia, collectGraphMedia, pickBestVideoVariant, resolveMedia, collectVisibleBatchMediaItems, collectBatchMediaItemsDuringScroll, historyState, buildFilename, saveZipParts, state };\n    return;\n${startup}`), context);
     return context.core;
 }
 
@@ -72,10 +72,118 @@ test('a transient GraphQL failure can be retried instead of caching an empty res
     });
     const article = { querySelectorAll: () => [] };
     const context = { postId: '123' };
-    assert.equal((await core.resolveMedia(context, article)).length, 0);
+    await assert.rejects(core.resolveMedia(context, article), /offline/);
     const retried = await core.resolveMedia(context, article);
     assert.equal(requests, 2, 'User retry must make another GraphQL attempt');
     assert.equal(retried.length, 1);
     await core.resolveMedia(context, article);
     assert.equal(requests, 2, 'Successful results should still be cached');
+});
+
+const post = { postId: '123', userId: 'demo' };
+const emptyArticle = { querySelectorAll: () => [] };
+const photoNode = id => ({
+    src: `https://pbs.twimg.com/media/${id}?format=jpg&name=small`,
+    closest: selector => selector.includes('/photo/') ? {} : null,
+});
+function domArticle(photos, player = false) {
+    return { querySelectorAll(selector) {
+        if (selector.startsWith('img[')) return photos;
+        return player ? [emptyArticle] : [];
+    } };
+}
+
+for (const bad of [{ errors: [{ message: 'temporary' }] }, { data: {} },
+    { data: { tweetResult: { result: { __typename: 'TweetUnavailable' } } } }]) {
+    test('retries HTTP 200 with ' + JSON.stringify(bad), async () => {
+        let count = 0;
+        const core = harness(o => o.onload({ status: 200, response: ++count === 1 ? bad : payload([gif]) }));
+        await assert.rejects(core.resolveMedia(post, null), /GraphQL/);
+        assert.equal((await core.resolveMedia(post, null))[0].typeLabel, 'gif');
+        assert.equal(count, 2);
+    });
+}
+
+test('click rereads photos after hover and keeps single-post filename indexes', async () => {
+    const core = harness();
+    const photos = [photoNode('A')];
+    const article = domArticle(photos);
+    assert.equal((await core.resolveMedia(post, article)).length, 1);
+    photos.push(photoNode('B'));
+    const items = await core.resolveMedia(post, article);
+    assert.equal(items.length, 2);
+    assert.match(core.buildFilename(post, items[1], 1, 2), /-2\.jpg$/);
+});
+
+test('mixed post merges DOM and API renditions in original API order', async () => {
+    const graphPhoto = { type: 'photo', media_url_https: 'https://pbs.twimg.com/media/A.jpg', original_info: { width: 1800 } };
+    const core = harness(o => o.onload({ status: 200, response: payload([gif, graphPhoto]) }));
+    const result = await core.resolveMedia(post, domArticle([photoNode('A'), photoNode('B')], true));
+    assert.deepEqual(Array.from(result, item => item.typeLabel), ['gif', 'photo', 'photo']);
+    assert.equal(result[1].width, 1800);
+    assert.equal(new URL(result[1].url).searchParams.get('name'), 'orig');
+});
+
+test('a partial fallback is usable and missing video is resolved on retry', async () => {
+    let calls = 0, warnings = 0;
+    const core = harness(o => o.onload({ status: 200, response: ++calls === 1 ? payload([]) : payload([gif]) }));
+    const article = domArticle([photoNode('A')], true);
+    assert.equal((await core.resolveMedia(post, article, () => warnings++)).length, 1);
+    assert.equal(warnings, 1);
+    assert.equal((await core.resolveMedia(post, article)).length, 2);
+    assert.equal(calls, 2);
+});
+
+test('profile collection ignores sidebars, foreign authors and changing routes', async () => {
+    const location = { pathname: '/Demo/media', hostname: 'x.com' };
+    const image = (id, author, sidebar = false, inGrid = true) => ({
+        ...photoNode(id),
+        closest(selector) {
+            if (selector.startsWith('[data-testid="mediaGrid"]')) return inGrid;
+            if (selector.startsWith('aside')) return sidebar;
+            return { href: `https://x.com/${author}/status/123/photo/1` };
+        },
+    });
+    const images = [image('A', 'demo'), image('B', 'other'), image('C', 'demo', true), image('D', 'demo', false, false)];
+    const mainColumn = { querySelectorAll: () => images };
+    const core = harness(undefined, {
+        location, document: { querySelector: selector => selector.includes('primaryColumn') ? mainColumn : null, documentElement: { lang: 'en' } },
+        window: { scrollBy() { location.pathname = '/other/media'; } }, setTimeout: callback => callback(),
+    });
+    const job = { profile: 'demo' };
+    const toast = { update() {} };
+    assert.equal(core.collectVisibleBatchMediaItems().length, 1);
+    assert.equal((await core.collectBatchMediaItemsDuringScroll(toast, { ...job, finish: true })).length, 1);
+    assert.equal(await core.collectBatchMediaItemsDuringScroll(toast, job), null);
+});
+
+test('legacy post history remains readable alongside partial media history', () => {
+    const core = harness();
+    core.state.historyCache.set('123', { mediaCount: 2 });
+    assert.equal(core.historyState('123'), 'done');
+    core.state.historyCache.set('123', { mediaKeys: ['photo:A'], complete: false });
+    assert.equal(core.historyState('123'), 'partial');
+});
+
+test('ZIP limit splits only between files and records only handed-off parts', async () => {
+    const handedOff = [], saved = [], entries = [];
+    const urls = ['a', 'b', 'failed', 'large'];
+    const core = harness(o => {
+        if (o.url === 'failed') return o.onerror(new Error('temporary failure'));
+        const blob = new Blob([o.url]);
+        // Exercise the production byte cutoff without allocating large buffers in CI.
+        Object.defineProperty(blob, 'size', { value: (o.url === 'large' ? 70 : 32) * 1024 * 1024 });
+        o.onload({ status: 200, response: blob });
+    }, {
+        document: { documentElement: { lang: 'en' }, body: { appendChild() {} },
+            createElement: () => ({ click() { handedOff.push(this.download); }, remove() {} }) },
+        window: { setTimeout: fn => fn() },
+        fflate: { zip(files, options, done) { entries.push(Object.keys(files)); done(null, new Uint8Array()); } },
+    });
+    const failed = await core.saveZipParts(urls.map(url => ({ url })), 'demo.zip', item => item.url,
+        { update() {} }, items => saved.push(...Array.from(items, item => item.url)), true);
+    assert.equal(failed, 1);
+    assert.deepEqual(handedOff, ['demo-part-01.zip', 'demo-part-02.zip']);
+    assert.deepEqual(entries, [['a', 'b'], ['large']]);
+    assert.deepEqual(saved, ['a', 'b', 'large']);
 });

@@ -1,154 +1,57 @@
 # X easy Media Downloader
 
-Media downloader userscript for X/Twitter.
+在 X / Twitter 帖子下直接保存图片、视频和 GIF。多媒体帖可逐项勾选，个人主页的图片可批量导出为 ZIP。下载记录保存在当前浏览器，再次打开同一条帖子时，可以接着下载剩余媒体。
 
-[Install from GitHub](https://raw.githubusercontent.com/fishknowsss/x-easy-media-downloader/main/X%20easy%20Media%20Downloader.user.js)
+[安装 GitHub 版](https://raw.githubusercontent.com/fishknowsss/x-easy-media-downloader/main/X%20easy%20Media%20Downloader.user.js) ｜ [GitHub Releases](https://github.com/fishknowsss/x-easy-media-downloader/releases) ｜ [Greasy Fork 版本页](https://greasyfork.org/scripts/572221-x-easy-media-downloader)
 
-It adds download entry points for:
-- timeline tweets
-- single media-view pages
-- `/username/media` profile media pages
+![模拟帖子下方的操作栏，最右侧为下载按钮](docs/screenshots/timeline.png)
 
-## Quick Install
+以下界面由实际脚本渲染。演示账号、帖子和几何图案均为虚构素材。
 
-- GitHub raw install:
-  [X easy Media Downloader.user.js](https://raw.githubusercontent.com/fishknowsss/x-easy-media-downloader/main/X%20easy%20Media%20Downloader.user.js)
-- GreasyFork:
-  [X easy Media Downloader](https://greasyfork.org/scripts/572221-x-easy-media-downloader)
+## 安装与使用
 
-## Highlights
+先在浏览器安装 [Tampermonkey](https://www.tampermonkey.net/)，打开上方的 GitHub 安装链接，在脚本管理器中确认安装，再刷新已打开的 X 页面。
 
-- Download photos, videos, and GIF media from supported tweet views
-- Batch collect visible media from profile media pages
-- Preview and select batch items before packaging
-- Save batch downloads as ZIP
-- Use filename templates for tweet media files
-- Use a separate ZIP filename template for profile media-page archives
-- Keep local download history and reflect status on buttons
-
-## Supported Views
-
-| View | Behavior |
+| 在哪里 | 怎样使用 |
 | --- | --- |
-| Timeline / tweet detail | Inline download button on media tweets |
-| Single media view | Floating download button |
-| Profile media page | Batch floating button with preview and ZIP export. Currently image-focused |
+| 时间线或帖子详情 | 点击帖子操作栏最右侧的下载图标。单项直接保存，多项打开选择器。 |
+| 单张图片或视频的查看页 | 点击浮动下载按钮，可选择当前帖子的媒体。 |
+| 个人主页的「媒体」标签页 | 点击「批量下载」，脚本从当前位置向下滚动，收集该账号的图片。点击「结束采集并预览」可提前选择。切换账号会取消尚在进行的采集。 |
 
-## Screenshots
+### 分次下载一个帖子
 
-Add screenshots after publishing:
+选择器会标出已经保存的媒体，默认勾选剩余项。分两次保存第 1 张和第 3 张时，文件名仍沿用它们在原帖列表中的序号。可用 Tab 和空格操作复选框，按 Escape 关闭选择器。
 
-```md
-![Timeline Download Button](docs/screenshots/timeline-button.png)
-![Single Media View](docs/screenshots/media-view-button.png)
-![Batch Preview Dialog](docs/screenshots/batch-preview.png)
+![三张图片中已保存一张，选择器默认勾选剩余两张](docs/screenshots/selection.png)
+
+视频会选取接口提供的最高码率 MP4。X 上的 GIF 通常也以 MP4 保存。遇到临时解析失败，可以再次点击下载。
+
+### 从个人主页批量保存图片
+
+预览窗口显示本次采集的帖子数和图片数。勾选后点击「下载 ZIP」。每包按约 64 MiB 的源文件总量分组，单个超限文件独立成包。产生多个 ZIP 时，名称依次带有 `-part-01`、`-part-02`。视频和 GIF 可从对应帖子打开下载。
+
+![批量下载预览，六张几何图案中勾选了五张](docs/screenshots/batch.png)
+
+### 文件名与历史
+
+右键点击帖子下载按钮，或从脚本管理器菜单打开设置。右键点击个人媒体页的批量按钮，可单独设置外层 ZIP 的名称。
+
+| 用途 | 默认模板 | 支持的占位符 |
+| --- | --- | --- |
+| 媒体文件 | `X_{user-name}(@{user-id})_{post-time}` | `{user-name}`、`{user-id}`、`{post-id}`、`{post-time}`、`{media-type}`、`{index}`、`{ext}` |
+| 个人媒体页 ZIP | `X_{user-name}(@{user-id})` | `{user-name}`、`{user-id}` |
+
+个人媒体网格常只提供账号和帖子链接。批量模式用账号名作为作者名，发帖时间留空。可在媒体模板中加入 `{post-id}` 方便回查。设置中还可以关闭本地历史、清空历史，或调整移动端多媒体帖的 ZIP 打包方式。
+
+![设置窗口中的文件名模板、预览和本地历史选项](docs/screenshots/settings.png)
+
+## 本地验证
+
+脚本为单个 `.user.js` 文件。运行以下命令可检查语法并执行离线回归测试。测试直接调用生产脚本中的函数，使用构造的帖子和媒体响应。
+
+```sh
+node --check 'X easy Media Downloader.user.js'
+node --test tests/*.test.mjs
 ```
 
-## Interaction
-
-### Timeline / Tweet Detail
-
-- Left click: download the current tweet media
-- Right click: open main download settings
-
-### Single Media View
-
-- Left click: download the current tweet media
-- Right click: open main download settings
-
-### Profile Media Page
-
-- Left click: start batch collection
-- Automatic scroll collection runs on the media page
-- A wide preview dialog opens after collection
-- Right click: open ZIP filename settings for media-page batch download
-- Batch collection is currently image-focused; use tweet or media views for videos and GIFs
-
-## Filename Templates
-
-### Media Files
-
-Default template:
-
-```text
-X_{user-name}(@{user-id})_{post-time}
-```
-
-Used for:
-- timeline downloads
-- single media-view downloads
-- files inside profile media-page ZIP archives
-
-Supported placeholders:
-
-| Placeholder | Meaning |
-| --- | --- |
-| `{user-id}` | account handle / user id |
-| `{user-name}` | display name |
-| `{post-id}` | tweet id |
-| `{post-time}` | formatted tweet time |
-| `{media-type}` | photo / video / gif |
-| `{index}` | item index |
-| `{ext}` | file extension |
-
-### Batch ZIP Archive
-
-Default template:
-
-```text
-X_{user-name}(@{user-id})
-```
-
-Used only for:
-- outer ZIP filename generated from `/username/media`
-
-Supported placeholders:
-
-| Placeholder | Meaning |
-| --- | --- |
-| `{user-id}` | account handle / user id |
-| `{user-name}` | display name |
-
-## Batch Flow
-
-```text
-Open /username/media
-    ->
-Click batch button
-    ->
-Auto-scroll and collect media
-    ->
-Open wide preview dialog
-    ->
-Select wanted items
-    ->
-Download ZIP
-```
-
-## Installation
-
-1. Install a userscript manager such as Tampermonkey.
-2. Open `X easy Media Downloader.user.js`.
-3. Install the script in your userscript manager.
-4. Visit `https://x.com/*` or `https://twitter.com/*`.
-
-## Repository Files
-
-- `X easy Media Downloader.user.js`: main userscript
-- `README.md`: project overview
-- `LICENSE`: repository license text
-- `RELEASE_NOTES_v1.1.1.md`: latest release notes for GitHub and Greasy Fork
-
-## Version
-
-Current release:
-
-```text
-v1.1.1
-```
-
-## Notes
-
-- This project targets the current X/Twitter web UI structure.
-- Future site changes may require selector or behavior updates.
-- Local download history is stored in the browser.
+[MIT License](LICENSE)
