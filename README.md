@@ -1,57 +1,67 @@
 # X easy Media Downloader
 
-在 X / Twitter 帖子下直接保存图片、视频和 GIF。多媒体帖可逐项勾选，个人主页的图片可批量导出为 ZIP。下载记录保存在当前浏览器，再次打开同一条帖子时，可以接着下载剩余媒体。
+在 X / Twitter 的帖子里保存图片、视频和 GIF。多图帖可以分次下载，文件保留原来的序号。想按账号收藏图片时，从个人主页的「媒体」页勾选需要的项目，打成 ZIP。
 
-[安装 GitHub 版](https://raw.githubusercontent.com/fishknowsss/x-easy-media-downloader/main/X%20easy%20Media%20Downloader.user.js) ｜ [GitHub Releases](https://github.com/fishknowsss/x-easy-media-downloader/releases) ｜ [Greasy Fork 版本页](https://greasyfork.org/scripts/572221-x-easy-media-downloader)
+[从 Greasy Fork 安装](https://greasyfork.org/scripts/572221-x-easy-media-downloader)　｜　[从 GitHub 安装](https://raw.githubusercontent.com/fishknowsss/x-easy-media-downloader/main/X%20easy%20Media%20Downloader.user.js)　｜　[版本记录](https://github.com/fishknowsss/x-easy-media-downloader/releases)
 
-![模拟帖子下方的操作栏，最右侧为下载按钮](docs/screenshots/timeline.png)
+<picture>
+  <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/screenshots/download-entries-mobile-dark.webp">
+  <source media="(max-width: 640px)" srcset="docs/screenshots/download-entries-mobile-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/download-entries-dark.webp">
+  <img src="docs/screenshots/download-entries-light.webp" width="720" alt="X 帖子操作栏最右侧的下载图标，以及媒体查看页和个人主页上的两个浮动按钮">
+</picture>
 
-以下界面由实际脚本渲染。演示账号、帖子和几何图案均为虚构素材。
+## 从哪里下载
 
-## 安装与使用
+先安装 [Tampermonkey](https://www.tampermonkey.net/)，再从上方任一入口安装脚本，刷新 X 页面。
 
-先在浏览器安装 [Tampermonkey](https://www.tampermonkey.net/)，打开上方的 GitHub 安装链接，在脚本管理器中确认安装，再刷新已打开的 X 页面。
-
-| 在哪里 | 怎样使用 |
-| --- | --- |
-| 时间线或帖子详情 | 点击帖子操作栏最右侧的下载图标。单项直接保存，多项打开选择器。 |
-| 单张图片或视频的查看页 | 点击浮动下载按钮，可选择当前帖子的媒体。 |
-| 个人主页的「媒体」标签页 | 点击「批量下载」，脚本从当前位置向下滚动，收集该账号的图片。点击「结束采集并预览」可提前选择。切换账号会取消尚在进行的采集。 |
-
-### 分次下载一个帖子
-
-选择器会标出已经保存的媒体，默认勾选剩余项。分两次保存第 1 张和第 3 张时，文件名仍沿用它们在原帖列表中的序号。可用 Tab 和空格操作复选框，按 Escape 关闭选择器。
-
-![三张图片中已保存一张，选择器默认勾选剩余两张](docs/screenshots/selection.png)
-
-视频会选取接口提供的最高码率 MP4。X 上的 GIF 通常也以 MP4 保存。遇到临时解析失败，可以再次点击下载。
-
-### 从个人主页批量保存图片
-
-预览窗口显示本次采集的帖子数和图片数。勾选后点击「下载 ZIP」。每包按约 64 MiB 的源文件总量分组，单个超限文件独立成包。产生多个 ZIP 时，名称依次带有 `-part-01`、`-part-02`。视频和 GIF 可从对应帖子打开下载。
-
-![批量下载预览，六张几何图案中勾选了五张](docs/screenshots/batch.png)
-
-### 文件名与历史
-
-右键点击帖子下载按钮，或从脚本管理器菜单打开设置。右键点击个人媒体页的批量按钮，可单独设置外层 ZIP 的名称。
-
-| 用途 | 默认模板 | 支持的占位符 |
+| 当前位置 | 下载入口 | 保存内容 |
 | --- | --- | --- |
-| 媒体文件 | `X_{user-name}(@{user-id})_{post-time}` | `{user-name}`、`{user-id}`、`{post-id}`、`{post-time}`、`{media-type}`、`{index}`、`{ext}` |
-| 个人媒体页 ZIP | `X_{user-name}(@{user-id})` | `{user-name}`、`{user-id}` |
+| 时间线、帖子详情 | 帖子操作栏末尾的下载图标 | 单项直接保存，多项打开选择窗口 |
+| 单张图片或视频的查看页 | 页面左侧的「下载媒体」 | 可选择同一帖里的其他媒体 |
+| 个人主页的「媒体」页 | 「批量下载」 | 收集当前账号的图片，勾选后导出 ZIP |
 
-个人媒体网格常只提供账号和帖子链接。批量模式用账号名作为作者名，发帖时间留空。可在媒体模板中加入 `{post-id}` 方便回查。设置中还可以关闭本地历史、清空历史，或调整移动端多媒体帖的 ZIP 打包方式。
+多图帖默认勾选尚未保存的项目。例如先存第 3 张，下次打开选择器时就能看到它的下载标记。旧版历史只记录到帖子，逐项标记从新版保存的媒体开始。视频优先保存接口提供的最高码率 MP4，X 上的 GIF 通常也以 MP4 保存。
 
-![设置窗口中的文件名模板、预览和本地历史选项](docs/screenshots/settings.png)
+## 从个人主页收集图片
 
-## 本地验证
+在个人主页打开照片网格，点击「批量下载」。脚本从当前滚动位置向下收集；要提前挑选，点击「结束采集并预览」。预览窗口可以全选或逐项勾选，「下载 ZIP」按钮会显示当前选中的数量。确认后点击下载即可保存。
 
-脚本为单个 `.user.js` 文件。运行以下命令可检查语法并执行离线回归测试。测试直接调用生产脚本中的函数，使用构造的帖子和媒体响应。
+离开当前账号主页会取消尚在进行的采集。大批量下载按约 64 MiB 的源文件体积分包，包名依次带有 `-part-01`、`-part-02`；单个超限文件独立成包。
+
+## 文件名与设置
+
+右键打开设置后，点击字段即可插到光标处，文件名预览随输入更新。窗口下方可以分别切换本地下载历史和移动端 ZIP 打包。
+
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/screenshots/appearance-stacked.webp">
+  <img src="docs/screenshots/appearance-wide.webp" width="960" alt="文件名设置窗口的浅色与深色实拍对照，包含命名模板、预览、下载历史和移动端 ZIP 选项">
+</picture>
+
+| 想更改的名称 | 打开方式 | 模板示例 |
+| --- | --- | --- |
+| 图片、视频与 ZIP 内的文件 | 右键点击帖子下载按钮，或从脚本管理器菜单打开设置 | `{user-id}_{post-id}_{index}` |
+| 个人主页导出的 ZIP | 右键点击「批量下载」 | `Archive_@{user-id}` |
+
+媒体文件默认采用 `X_{user-name}(@{user-id})_{post-time}`。除上述字段，还支持 `{media-type}` 和 `{ext}`。例如同帖有四张图片，单独选择第 3 张，模板中的 `{index}` 仍为 `3`。
+
+ZIP 默认采用 `X_{user-name}(@{user-id})`，可用字段为 `{user-name}` 和 `{user-id}`。个人媒体网格常只提供账号名和帖子链接，批量归档时可在内部文件模板加上 `{post-id}`，方便回查原帖。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/zip-preview-dark.webp">
+  <img src="docs/screenshots/zip-preview-light.webp" width="360" alt="ZIP 模板的实时预览显示 Archive_@sample_user.zip">
+</picture>
+
+<details>
+<summary>本地验证</summary>
 
 ```sh
 node --check 'X easy Media Downloader.user.js'
 node --test tests/*.test.mjs
 ```
+
+测试直接调用脚本中的解析、去重、采集和打包逻辑，可离线运行。
+
+</details>
 
 [MIT License](LICENSE)

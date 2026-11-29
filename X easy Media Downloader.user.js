@@ -3,13 +3,15 @@
 // @name:en      X easy Media Downloader
 // @name:zh-CN   X easy Media Downloader
 // @name:zh-TW   X easy Media Downloader
-// @description  Stable media downloader for X/Twitter with filename templates, local history, and media-view support.
-// @description:en Stable media downloader for X/Twitter with filename templates, local history, and media-view support.
-// @description:zh-CN 为 X/Twitter 推文提供稳定的图片、视频、GIF 下载按钮，支持文件名模板、本地下载历史和媒体页入口。
-// @description:zh-TW 為 X/Twitter 推文提供穩定的圖片、影片、GIF 下載按鈕，支援檔名模板、本地下載歷史和媒體頁入口。
-// @version      1.2.0
+// @description  Save X/Twitter photos, videos and GIFs, resume individual items, and export profile photos as ZIP archives.
+// @description:en Save X/Twitter photos, videos and GIFs, resume individual items, and export profile photos as ZIP archives.
+// @description:zh-CN 保存 X/Twitter 帖子的图片、视频和 GIF，按项续下，将个人主页图片批量打包为 ZIP，支持自定义文件名。
+// @description:zh-TW 儲存 X/Twitter 貼文的圖片、影片與 GIF，接續下載尚未儲存的項目，將個人頁面圖片打包為 ZIP，並自訂檔名。
+// @version      1.2.1
 // @author       Fishknowsss
 // @namespace    https://greasyfork.org/users/1441951
+// @homepageURL  https://github.com/fishknowsss/x-easy-media-downloader
+// @supportURL   https://github.com/fishknowsss/x-easy-media-downloader/issues
 // @license      MIT
 // @match        https://twitter.com/*
 // @match        https://x.com/*
@@ -26,6 +28,30 @@
 // @downloadURL https://raw.githubusercontent.com/fishknowsss/x-easy-media-downloader/main/X%20easy%20Media%20Downloader.user.js
 // @updateURL https://raw.githubusercontent.com/fishknowsss/x-easy-media-downloader/main/X%20easy%20Media%20Downloader.user.js
 // ==/UserScript==
+
+/* Solid Glass material adapted from DeepLethe.
+MIT License
+
+Copyright (c) 2026 DeepLethe
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
 
 /* jshint esversion: 11 */
 
@@ -111,7 +137,7 @@
             modal: {
                 title: 'X_easyDownload 设置',
                 template: '文件名模板',
-                templateHint: '支持占位符：{user-id} {user-name} {post-id} {post-time} {media-type} {index} {ext}',
+
                 rememberHistory: '记录本地下载历史',
                 zipOnMobile: '移动端多媒体打包为 ZIP',
                 preview: '文件名预览',
@@ -155,7 +181,7 @@
             modal: {
                 title: 'X_easyDownload Settings',
                 template: 'File name template',
-                templateHint: 'Placeholders: {user-id} {user-name} {post-id} {post-time} {media-type} {index} {ext}',
+
                 rememberHistory: 'Remember local download history',
                 zipOnMobile: 'Package multi-media downloads as ZIP on mobile',
                 preview: 'Preview',
@@ -197,6 +223,7 @@
         dbPromise: null,
         historyCache: new Map(),
         graphCache: new Map(),
+        graphRequests: new Map(),
         activePosts: new Set(),
         collection: null,
         processingScheduled: false,
@@ -312,7 +339,7 @@
             return {
                 title: '媒体页 ZIP 文件名',
                 template: 'ZIP 文件名模板',
-                templateHint: '支持占位符：{user-id} {user-name}',
+
                 preview: '预览',
                 restore: '恢复默认',
                 cancel: '取消',
@@ -323,7 +350,7 @@
         return {
             title: 'Media page ZIP filename',
             template: 'ZIP filename template',
-            templateHint: 'Placeholders: {user-id} {user-name}',
+
             preview: 'Preview',
             restore: 'Restore defaults',
             cancel: 'Cancel',
@@ -450,20 +477,44 @@
         const style = document.createElement('style');
         style.id = STYLE_ID;
         style.textContent = `
+            :root {
+                --xedl-blue: #1da1f2; --xedl-ink: #0f1419; --xedl-muted: #536471; --xedl-border: rgb(117 117 117 / 32%);
+                --xedl-pane: #fafafa; --xedl-pane-glass: rgb(250 250 250 / 86%);
+                --xedl-control: rgb(241 241 241 / 78%); --xedl-rim: rgb(255 255 255 / 88%);
+                --xedl-glint: rgb(255 255 255 / 52%); --xedl-focus: #006faa;
+                --xedl-action: #0f1419; --xedl-on-action: #fff; --xedl-field: rgb(255 255 255 / 66%);
+                --xedl-shadow: rgb(0 0 0 / 18%); --xedl-scheme: light;
+            }
+            :is(html[style*="color-scheme: dark"], html[data-color-mode="dark"], [data-theme="dark"]) {
+                --xedl-ink: #f2f2f2; --xedl-muted: #b0b0b0; --xedl-border: rgb(209 209 209 / 25%);
+                --xedl-pane: #191919; --xedl-pane-glass: rgb(25 25 25 / 89%);
+                --xedl-control: rgb(54 54 54 / 72%); --xedl-rim: rgb(255 255 255 / 32%);
+                --xedl-glint: rgb(255 255 255 / 12%); --xedl-focus: #59b9ff;
+                --xedl-action: #eff3f4; --xedl-on-action: #0f1419; --xedl-field: rgb(10 10 10 / 55%);
+                --xedl-shadow: rgb(0 0 0 / 46%); --xedl-scheme: dark;
+            }
+            article div[role="group"]:has(> .xedl-action-item) { min-height: 32px; }
             .xedl-action-item { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; margin-inline-start: 4px; flex: 0 0 auto; overflow-anchor: none; contain: layout style paint; }
-            .xedl-button, .xedl-floating-button { font: inherit; border: 0; cursor: pointer; color: rgb(83, 100, 113); background: transparent; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: color 0.18s ease, background-color 0.18s ease, transform 0.18s ease; }
-            .xedl-button { width: 34px; height: 34px; border-radius: 999px; padding: 0; }
-            .xedl-button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
-            .xedl-button:hover, .xedl-floating-button:hover { color: rgb(29, 155, 240); background: rgba(29, 155, 240, 0.1); }
-            .xedl-button:active, .xedl-floating-button:active { transform: scale(0.97); }
-            .xedl-button.xedl-state-loading, .xedl-floating-button.xedl-state-loading, .xedl-button.xedl-state-done, .xedl-floating-button.xedl-state-done { color: rgb(29, 155, 240); }
-            .xedl-button.xedl-state-failed, .xedl-floating-button.xedl-state-failed { color: rgb(244, 33, 46); }
+            .xedl-button, .xedl-floating-button {
+                box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+                font: inherit; cursor: pointer; color: var(--xedl-ink); border: 1px solid var(--xedl-border);
+                background: linear-gradient(155deg, var(--xedl-glint), transparent 56%), var(--xedl-control);
+                box-shadow: inset 0 1px 0 var(--xedl-rim), inset 0 -1px 1px var(--xedl-border);
+                transition: transform 140ms ease, color 140ms ease, border-color 140ms ease;
+            }
+            .xedl-button { width: 32px; height: 32px; border-radius: 50%; padding: 0; }
+            .xedl-button:hover, .xedl-floating-button:hover { color: var(--xedl-focus); border-color: currentColor; }
+            .xedl-button:active, .xedl-floating-button:active, .xedl-btn:active { transform: scale(.96); }
+            .xedl-button:focus-visible, .xedl-floating-button:focus-visible { outline: 2px solid var(--xedl-focus); outline-offset: -3px; }
+            :is(.xedl-button,.xedl-floating-button):is(.xedl-state-done,.xedl-state-partial) { color: var(--xedl-focus); }
+            .xedl-state-loading { cursor: progress; }
+            :is(.xedl-button,.xedl-floating-button).xedl-state-failed { color: #c7473e; }
             .xedl-button svg, .xedl-floating-button svg { width: 20px; height: 20px; display: block; }
             .xedl-icon, .xedl-icon *, .xedl-label { pointer-events: none; user-select: none; }
             .xedl-floating-wrap { position: fixed; z-index: 2147483640; left: 16px; top: 50%; transform: translateY(-50%); overflow-anchor: none; }
             .xedl-batch-floating-wrap { position: fixed; z-index: 2147483640; left: 66.666vw; bottom: 24px; transform: translateX(-50%); overflow-anchor: none; }
-            .xedl-floating-button { min-width: 44px; height: 44px; padding: 0 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.96); border: 1px solid rgba(207, 217, 222, 0.8); box-shadow: 0 4px 14px rgba(15, 20, 25, 0.12); backdrop-filter: blur(14px); }
-            html[style*="color-scheme: dark"] .xedl-floating-button, html[data-color-mode="dark"] .xedl-floating-button { background: rgba(21, 32, 43, 0.92); }
+            .xedl-floating-button { min-width: 44px; height: 44px; padding: 0 15px; border-radius: 999px;
+                background-color: var(--xedl-pane); box-shadow: inset 0 1px 0 var(--xedl-rim), 0 3px 10px var(--xedl-shadow); }
             .xedl-floating-button span { font-size: 13px; font-weight: 600; }
             #${TOAST_CONTAINER_ID} { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 2147483646; pointer-events: none; }
             .xedl-toast { min-width: 220px; max-width: 360px; background: rgba(15, 20, 25, 0.92); color: #fff; border-radius: 14px; padding: 12px 14px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.24); font-size: 13px; line-height: 1.45; opacity: 0; transform: translateY(8px); transition: opacity 0.18s ease, transform 0.18s ease; }
@@ -471,40 +522,81 @@
             .xedl-toast.xedl-visible { opacity: 1; transform: translateY(0); }
             #${MODAL_ID} { position: fixed; inset: 0; z-index: 2147483645; display: flex; align-items: flex-start; justify-content: center; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; box-sizing: border-box; background: transparent; padding: 20px; overflow-y: auto; }
             #${MODAL_ID}::backdrop { background: rgba(15, 20, 25, 0.56); }
-            .xedl-modal-card { width: min(560px, 100%); max-height: calc(100vh - 40px); overflow: auto; background: rgb(255, 255, 255); color: rgb(15, 20, 25); border-radius: 24px; box-shadow: 0 22px 70px rgba(0, 0, 0, 0.28); padding: 22px; margin: auto 0; }
-            .xedl-modal-card.xedl-modal-card-wide { width: min(1280px, calc(100vw - 40px)); display: flex; flex-direction: column; overflow: hidden; }
-            html[style*="color-scheme: dark"] .xedl-modal-card, html[data-color-mode="dark"] .xedl-modal-card { background: rgb(21, 32, 43); color: rgb(231, 233, 234); }
+            .xedl-modal-card {
+                box-sizing: border-box; color-scheme: var(--xedl-scheme); color: var(--xedl-ink); width: min(580px, 100%);
+                max-height: calc(100% - 4px); overflow: auto; padding: 24px; margin: auto 0;
+                border: 1px solid var(--xedl-border); border-radius: 24px; background: linear-gradient(145deg, var(--xedl-glint), transparent 52%), var(--xedl-pane);
+                box-shadow: inset 0 1px 0 var(--xedl-rim), inset 0 0 0 1px var(--xedl-glint), 0 4px 8px var(--xedl-shadow), 0 20px 56px var(--xedl-shadow);
+            }
+            .xedl-modal-card.xedl-modal-card-wide { width: min(1100px, 100%); display: flex; flex-direction: column; overflow: hidden; }
+            @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+                .xedl-modal-card, .xedl-floating-button { background-color: var(--xedl-pane-glass);
+                    -webkit-backdrop-filter: blur(14px) saturate(1.16); backdrop-filter: blur(14px) saturate(1.16); }
+            }
             .xedl-modal-card h2 { font-size: 20px; font-weight: 700; margin: 0 0 18px; }
-            .xedl-field { display: grid; gap: 8px; margin-bottom: 16px; }
+            .xedl-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 16px; }
             .xedl-field label, .xedl-check { font-size: 14px; font-weight: 600; }
-            .xedl-field textarea { width: 100%; min-height: 86px; resize: vertical; border-radius: 14px; border: 1px solid rgba(83, 100, 113, 0.34); padding: 12px 14px; font: inherit; color: inherit; background: rgba(0, 0, 0, 0.02); }
-            .xedl-hint, .xedl-preview { font-size: 12px; line-height: 1.45; color: rgb(83, 100, 113); }
-            .xedl-check-row { display: grid; gap: 12px; margin-bottom: 18px; }
-            .xedl-check { display: inline-flex; align-items: center; gap: 10px; }
-            .xedl-check input { width: 16px; height: 16px; margin: 0; }
+            .xedl-field textarea { box-sizing: border-box; width: 100%; min-height: 68px; resize: vertical; border-radius: 12px; border: 1px solid var(--xedl-border); padding: 12px 14px; font: 14px/1.5 ui-monospace, monospace; color: inherit; background: var(--xedl-field); }
+            .xedl-hint, .xedl-preview { font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; color: var(--xedl-muted); }
+            .xedl-tokens { display: flex; gap: 5px; flex-wrap: wrap; }
+            .xedl-tokens button { color: var(--xedl-muted); background: var(--xedl-field); border: 1px solid var(--xedl-border);
+                padding: 4px 7px; border-radius: 7px; font: 12px/1.4 ui-monospace, monospace; cursor: pointer; }
+            .xedl-tokens button:hover { color: var(--xedl-focus); border-color: currentColor; }
+            .xedl-preview { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-block-start: 4px; }
+            .xedl-preview strong { font-weight: 500; }
+            .xedl-preview span { min-width: 0; color: var(--xedl-ink); font-family: ui-monospace, monospace; }
+            .xedl-modal-card h2[tabindex="-1"]:focus { outline: none; }
+            .xedl-field textarea:focus { outline: 2px solid var(--xedl-focus); outline-offset: -2px; }
+            .xedl-field button:focus-visible, .xedl-check input:focus-visible, .xedl-btn:focus-visible { outline: 2px solid var(--xedl-focus); outline-offset: 2px; }
+            .xedl-modal-card input[type="checkbox"] { accent-color: var(--xedl-focus); }
+            .xedl-check-row { display: grid; border-block: 1px solid var(--xedl-border); padding-block: 5px; }
+            .xedl-check { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 1px; cursor: pointer; }
+            .xedl-check input { appearance: none; box-sizing: border-box; flex: none; width: 36px; height: 22px; padding: 2px; margin: 0;
+                background: var(--xedl-border); border-radius: 999px; border: 1px solid transparent; cursor: pointer; }
+            .xedl-check input::before { content: ""; display: block; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 22%); }
+            .xedl-check input:checked { background: var(--xedl-blue); }
+            .xedl-check input:checked::before { transform: translateX(14px); }
+            @media (forced-colors: active) {
+               .xedl-check input { appearance: auto; width: 18px; height: 18px; }
+                .xedl-check input::before { display: none; }
+            }
             .xedl-media-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
             .xedl-modal-card.xedl-modal-card-wide .xedl-field { flex: 1 1 auto; min-height: 0; margin-bottom: 0; }
-            .xedl-modal-card.xedl-modal-card-wide .xedl-media-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); overflow-y: auto; padding-right: 6px; min-height: 0; max-height: calc(100vh - 260px); }
+            .xedl-modal-card.xedl-modal-card-wide .xedl-media-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); overflow-y: auto; padding-right: 6px; min-height: 0; max-height: calc(100vh - 260px); }
             .xedl-media-card { position: relative; border: 1px solid rgba(83, 100, 113, 0.24); border-radius: 18px; overflow: hidden; background: rgba(0, 0, 0, 0.03); min-height: 160px; }
             .xedl-media-card label { display: block; cursor: pointer; height: 100%; }
             .xedl-media-card input { position: absolute; top: 12px; left: 12px; width: 18px; height: 18px; margin: 0; z-index: 2; }
-            .xedl-media-thumb { position: absolute; inset: 0; background-size: cover; background-position: center; background-repeat: no-repeat; }
+            .xedl-media-thumb { position: absolute; inset: 0; }
+            .xedl-media-thumb img { width: 100%; height: 100%; object-fit: cover; }
             .xedl-media-thumb::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(15,20,25,0.06) 0%, rgba(15,20,25,0.55) 100%); }
             .xedl-media-meta { position: absolute; left: 0; right: 0; bottom: 0; display: grid; gap: 4px; padding: 14px 14px 12px; color: #fff; z-index: 1; }
             .xedl-media-title { font-size: 13px; font-weight: 700; }
-            .xedl-media-desc { font-size: 11px; line-height: 1.4; opacity: 0.92; }
-            .xedl-media-chip { position: absolute; top: 10px; right: 10px; z-index: 2; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 5px 8px; background: rgba(15, 20, 25, 0.75); color: #fff; }
+            .xedl-media-desc { font-size: 12px; line-height: 1.4; opacity: 0.92; }
+            .xedl-media-chip { position: absolute; top: 10px; right: 10px; z-index: 2; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 5px 8px; background: rgba(15, 20, 25, 0.75); color: #fff; }
             .xedl-media-card.xedl-no-preview { min-height: 120px; }
             .xedl-media-card.xedl-no-preview .xedl-media-thumb { background: linear-gradient(135deg, rgba(29,155,240,0.16), rgba(15,20,25,0.14)); }
             .xedl-media-card.xedl-no-preview .xedl-media-thumb::after { background: linear-gradient(180deg, rgba(15,20,25,0.08) 0%, rgba(15,20,25,0.38) 100%); }
             .xedl-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 20px; }
             .xedl-modal-card.xedl-modal-card-wide .xedl-actions { margin-top: 16px; flex: 0 0 auto; }
             .xedl-actions-group { display: flex; gap: 10px; flex-wrap: wrap; }
-            .xedl-btn { border: 0; border-radius: 999px; font: inherit; cursor: pointer; padding: 10px 16px; transition: transform 0.18s ease, opacity 0.18s ease; }
-            .xedl-btn:hover { transform: translateY(-1px); }
-            .xedl-btn-primary { background: rgb(29, 155, 240); color: #fff; }
-            .xedl-btn-secondary { background: rgba(29, 155, 240, 0.12); color: rgb(29, 155, 240); }
-            .xedl-btn-ghost { background: rgba(15, 20, 25, 0.06); color: inherit; }
+            .xedl-btn { border: 1px solid transparent; border-radius: 999px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; padding: 9px 16px; transition: transform 0.18s ease, opacity 0.18s ease; }
+            .xedl-btn:hover:not(:disabled) { border-color: var(--xedl-focus); }
+            .xedl-btn:disabled { opacity: .5; cursor: default; }
+            .xedl-btn-primary { background: linear-gradient(165deg, var(--xedl-glint), transparent 36%), var(--xedl-action); color: var(--xedl-on-action); box-shadow: inset 0 1px 0 var(--xedl-rim), 0 2px 4px var(--xedl-shadow); }
+            .xedl-btn-secondary { background: transparent; border-color: var(--xedl-border); color: inherit; }
+            .xedl-btn-ghost { background: transparent; color: var(--xedl-muted); }
+            .xedl-media-card:has(:focus-visible) { outline: 2px solid var(--xedl-focus); outline-offset: -3px; }
+            .xedl-media-card:has(input:not(:checked)) .xedl-media-thumb { opacity: .55; }
+            @media (max-width: 600px) {
+                .xedl-modal-card { padding: 18px; border-radius: 20px; }
+                .xedl-batch-floating-wrap { left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); }
+            }
+            @media (prefers-reduced-motion: reduce) {
+                .xedl-button, .xedl-floating-button, .xedl-btn, .xedl-toast { transition: none; }
+            }
+            @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+                .xedl-modal-card, .xedl-floating-button { background: var(--xedl-pane); -webkit-backdrop-filter: none; backdrop-filter: none; }
+            }
         `;
         document.documentElement.appendChild(style);
     }
@@ -759,7 +851,7 @@
     }
 
     function getTweetContext(article) {
-        const mainTweetUrl = getMainTweetUrl(article) || location.href;
+        const mainTweetUrl = getMainTweetUrl(article) || (article.matches('article[data-testid="tweet"]') ? location.href : '');
         const parsed = parseTweetIdentifiers(mainTweetUrl) || resolveBestStatusFromArticle(article);
         if (!parsed) return null;
 
@@ -905,8 +997,9 @@
         };
     }
 
-    async function fetchTweetDetail(postId) {
+    async function fetchTweetMedia(postId) {
         if (state.graphCache.has(postId)) return state.graphCache.get(postId);
+        if (state.graphRequests.has(postId)) return state.graphRequests.get(postId);
 
         const variables = {
             tweetId: postId,
@@ -930,15 +1023,19 @@
             if (payload?.errors?.length || !(tweet?.legacy || tweet?.extended_entities || tweet?.card)) {
                 throw new Error('GraphQL request failed: missing tweet data');
             }
-            return payload;
+            return collectGraphMediaFromTweet(tweet);
         });
 
-        state.graphCache.set(postId, request);
+        state.graphRequests.set(postId, request);
         try {
-            return await request;
-        } catch (error) {
-            state.graphCache.delete(postId);
-            throw error;
+            const media = await request;
+            if (media.length) {
+                if (state.graphCache.size >= 128) state.graphCache.delete(state.graphCache.keys().next().value);
+                state.graphCache.set(postId, media);
+            }
+            return media;
+        } finally {
+            state.graphRequests.delete(postId);
         }
     }
 
@@ -1045,7 +1142,7 @@
         if (!context?.postId || (!expectsVideo && media.length)) return dedupeMedia(media);
         let graph;
         try {
-            graph = collectGraphMedia(await fetchTweetDetail(context.postId));
+            graph = await fetchTweetMedia(context.postId);
         } catch (error) {
             if (!media.length) throw error;
             onPartial?.();
@@ -1095,6 +1192,7 @@
     }
 
     function getBatchButtonVisualState() {
+        if (!state.config.rememberHistory || !state.historyCache.size) return 'idle';
         const items = collectVisibleBatchMediaItems();
         return items.length && items.every(item => isMediaSaved(item.sourcePostId, item)) ? 'done' : 'idle';
     }
@@ -1336,11 +1434,14 @@
 
                 const thumb = document.createElement('div');
                 thumb.className = 'xedl-media-thumb';
-                if (previewUrl) thumb.style.backgroundImage = `url("${previewUrl.replace(/["\\\n\r\f]/g, '\\$&')}")`;
-
-                const chipNode = document.createElement('div');
-                chipNode.className = 'xedl-media-chip';
-                chipNode.textContent = t('button.done');
+                if (previewUrl) {
+                    const image = document.createElement('img');
+                    image.alt = '';
+                    image.loading = 'lazy';
+                    image.decoding = 'async';
+                    image.src = previewUrl;
+                    thumb.appendChild(image);
+                }
 
                 const metaNode = document.createElement('div');
                 metaNode.className = 'xedl-media-meta';
@@ -1357,24 +1458,46 @@
                 if (meta.detail) metaNode.appendChild(descNode);
                 label.appendChild(input);
                 label.appendChild(thumb);
-                if (saved) label.appendChild(chipNode);
+                if (saved) {
+                    const chip = document.createElement('span');
+                    chip.className = 'xedl-media-chip';
+                    chip.textContent = t('button.done');
+                    label.appendChild(chip);
+                }
                 label.appendChild(metaNode);
                 card.appendChild(label);
                 mediaContainer.appendChild(card);
             });
 
+            const confirmButton = modal.querySelector(`#${MODAL_ID}-confirm`);
+            function updateSelection(count) {
+                confirmButton.disabled = count === 0;
+                confirmButton.textContent = `${confirmText} (${count})`;
+            }
+            let selectedCount = savedCount === items.length ? items.length : items.length - savedCount;
+            updateSelection(selectedCount);
+            mediaContainer.addEventListener('change', event => {
+                if (!event.target.matches('input[type="checkbox"]')) return;
+                selectedCount += event.target.checked ? 1 : -1;
+                updateSelection(selectedCount);
+            });
+            function selectAll(checked) {
+                togglePickerSelection(mediaContainer, checked);
+                selectedCount = checked ? items.length : 0;
+                updateSelection(selectedCount);
+            }
             if (options.enableBulkActions) {
                 const selectAllButton = document.createElement('button');
                 selectAllButton.type = 'button';
                 selectAllButton.className = 'xedl-btn xedl-btn-ghost';
                 selectAllButton.textContent = getPickerText(namespace, 'selectAll');
-                selectAllButton.addEventListener('click', () => togglePickerSelection(mediaContainer, true));
+                selectAllButton.addEventListener('click', () => selectAll(true));
 
                 const clearAllButton = document.createElement('button');
                 clearAllButton.type = 'button';
                 clearAllButton.className = 'xedl-btn xedl-btn-ghost';
                 clearAllButton.textContent = getPickerText(namespace, 'clearAll');
-                clearAllButton.addEventListener('click', () => togglePickerSelection(mediaContainer, false));
+                clearAllButton.addEventListener('click', () => selectAll(false));
 
                 leftActions.appendChild(selectAllButton);
                 leftActions.appendChild(clearAllButton);
@@ -1393,18 +1516,10 @@
             });
 
             modal.querySelector(`#${MODAL_ID}-cancel`).addEventListener('click', () => closePicker(null));
-            modal.querySelector(`#${MODAL_ID}-confirm`).addEventListener('click', () => {
+            confirmButton.addEventListener('click', () => {
                 const selectedIndexes = Array.from(mediaContainer.querySelectorAll('input[type="checkbox"]:checked'))
                     .map(node => Number(node.getAttribute('data-media-index')))
                     .filter(Number.isFinite);
-
-                if (selectedIndexes.length === 0) {
-                    const first = mediaContainer.querySelector('input');
-                    first.setCustomValidity(t('toast.pickerNeedSelection'));
-                    first.reportValidity();
-                    first.setCustomValidity('');
-                    return;
-                }
 
                 closePicker(selectedIndexes.map(index => items[index]).filter(Boolean));
             });
@@ -1424,6 +1539,14 @@
         return t(`button.${stateName}`);
     }
 
+    const BUTTON_PATHS = {
+        idle: 'M12 3.75v10.5m-4-4 4 4 4-4M5 15.5v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2',
+        loading: 'M12 4a8 8 0 1 1-7.4 5M12 7.5V12l3 2',
+        done: 'm5 12 4.5 4.5L19 7',
+        partial: 'M5 18h14m-12-7 3 3 6-6',
+        failed: 'M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16m0 4v4m0 3v.1'
+    };
+
     function setButtonState(button, stateName, namespace = button.dataset.labelNamespace || 'button') {
         if (button.dataset.visualState === stateName && button.lang === getLangCode()) return;
         button.dataset.visualState = stateName;
@@ -1435,14 +1558,8 @@
         const label = button.querySelector('.xedl-label');
         if (!iconWrap) return;
 
-        const icons = {
-            idle: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><path d="M6.75 19.25H17.25" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"></path><path d="M12 4.25V14.75" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"></path><path d="M8.9 11.65L12 14.75L15.1 11.65" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"></path></svg>',
-            loading: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><path d="M6.75 19.25H17.25" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"></path><path d="M12 4.25V14.75" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"></path><path d="M8.9 11.65L12 14.75L15.1 11.65" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"></path></svg>',
-            done: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><path d="M6.75 19.25H17.25" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"></path><path d="M8.1 12.75L10.75 15.35L15.9 10.15" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"></path></svg>',
-            failed: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><circle cx="12" cy="12" r="8.25" stroke="currentColor" stroke-width="1.9"></circle><path d="M12 8.2V12.4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"></path><circle cx="12" cy="15.9" r="1.1" fill="currentColor" stroke="none"></circle></svg>'
-        };
-
-        iconWrap.innerHTML = icons[stateName] || icons.idle;
+        iconWrap.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${BUTTON_PATHS[stateName]}"/></svg>`;
+        button.setAttribute('aria-busy', String(stateName === 'loading'));
         const text = getButtonStateText(namespace, stateName);
         if (label) label.textContent = text;
         button.setAttribute('aria-label', text);
@@ -1625,6 +1742,24 @@
         }
     }
 
+    function bindTemplateEditor(input, tokens, updatePreview) {
+        const group = input.parentElement.querySelector('.xedl-tokens');
+        for (const token of tokens) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = '{' + token + '}';
+            button.title = (getLangCode() === 'zh-CN' ? '插入 ' : 'Insert ') + button.textContent;
+            group.appendChild(button);
+        }
+        group.addEventListener('click', event => {
+            if (event.target.tagName !== 'BUTTON') return;
+            input.setRangeText(event.target.textContent, input.selectionStart, input.selectionEnd, 'end');
+            input.focus();
+            updatePreview();
+        });
+        input.addEventListener('input', updatePreview);
+    }
+
     function openBatchZipSettings() {
         ensureStyles();
         closeSettings();
@@ -1633,12 +1768,12 @@
         modal.id = MODAL_ID;
         modal.innerHTML = `
             <div class="xedl-modal-card">
-                <h2 id="${MODAL_ID}-title">${getBatchZipModalText('title')}</h2>
+                <h2 id="${MODAL_ID}-title" tabindex="-1" autofocus>${getBatchZipModalText('title')}</h2>
                 <div class="xedl-field">
                     <label for="${MODAL_ID}-zip-template">${getBatchZipModalText('template')}</label>
-                    <textarea id="${MODAL_ID}-zip-template" autofocus spellcheck="false"></textarea>
-                    <div class="xedl-hint">${getBatchZipModalText('templateHint')}</div>
-                    <div class="xedl-preview"><strong>${getBatchZipModalText('preview')}:</strong> <span id="${MODAL_ID}-zip-preview"></span></div>
+                    <textarea id="${MODAL_ID}-zip-template" spellcheck="false"></textarea>
+                    <div class="xedl-tokens"></div>
+                    <div class="xedl-preview"><strong>${getBatchZipModalText('preview')}</strong> <span id="${MODAL_ID}-zip-preview"></span></div>
                 </div>
                 <div class="xedl-actions">
                     <div class="xedl-actions-group">
@@ -1671,7 +1806,7 @@
         templateInput.value = state.config.batchZipTemplate || DEFAULT_BATCH_ZIP_TEMPLATE;
         updatePreview();
 
-        templateInput.addEventListener('input', updatePreview);
+        bindTemplateEditor(templateInput, ['user-id', 'user-name'], updatePreview);
         modal.addEventListener('click', event => {
             if (event.target === modal) closeModal();
         });
@@ -1700,12 +1835,12 @@
         modal.id = MODAL_ID;
         modal.innerHTML = `
             <div class="xedl-modal-card">
-                <h2 id="${MODAL_ID}-title">${t('modal.title')}</h2>
+                <h2 id="${MODAL_ID}-title" tabindex="-1" autofocus>${t('modal.title')}</h2>
                 <div class="xedl-field">
                     <label for="${MODAL_ID}-template">${t('modal.template')}</label>
-                    <textarea id="${MODAL_ID}-template" autofocus spellcheck="false"></textarea>
-                    <div class="xedl-hint">${t('modal.templateHint')}</div>
-                    <div class="xedl-preview"><strong>${t('modal.preview')}:</strong> <span id="${MODAL_ID}-preview"></span></div>
+                    <textarea id="${MODAL_ID}-template" spellcheck="false"></textarea>
+                    <div class="xedl-tokens"></div>
+                    <div class="xedl-preview"><strong>${t('modal.preview')}</strong> <span id="${MODAL_ID}-preview"></span></div>
                 </div>
                 <div class="xedl-check-row">
                     <label class="xedl-check"><input id="${MODAL_ID}-remember" type="checkbox" /> <span>${t('modal.rememberHistory')}</span></label>
@@ -1751,7 +1886,7 @@
         zipInput.checked = state.config.zipOnMobile;
         updatePreview();
 
-        templateInput.addEventListener('input', updatePreview);
+        bindTemplateEditor(templateInput, ['user-id', 'user-name', 'post-id', 'post-time', 'media-type', 'index', 'ext'], updatePreview);
         modal.addEventListener('click', event => {
             if (event.target === modal) closeModal();
         });
@@ -1810,15 +1945,15 @@
             return;
         }
         if (!quickHasMedia(article)) return;
+        const context = getTweetContext(article);
+        if (!context) return;
 
         const wrapper = document.createElement('div');
         wrapper.className = 'xedl-action-item';
         const button = createButton();
         wrapper.appendChild(button);
         actionGroup.appendChild(wrapper);
-
-        const context = getTweetContext(article);
-        if (context) setButtonState(button, historyState(context.postId));
+        setButtonState(button, historyState(context.postId));
 
         button.addEventListener('mouseenter', () => {
             warmupTweetMedia(article);
@@ -1838,7 +1973,7 @@
     function findActiveMediaArticle() {
         const tweetId = parseTweetIdentifiers(location.href)?.postId;
         if (!tweetId) return null;
-        return Array.from(document.querySelectorAll('article[data-testid="tweet"]')).find(article => {
+        return Array.from(document.querySelectorAll('article')).find(article => {
             const context = getTweetContext(article);
             return context?.postId === tweetId;
         }) || null;
@@ -1855,8 +1990,7 @@
         if (existingWrap) {
             const existingButton = existingWrap.querySelector('.xedl-floating-button');
             if (existingButton && !existingButton.classList.contains('xedl-state-loading')) {
-                const currentArticle = findActiveMediaArticle();
-                const currentContext = currentArticle ? getTweetContext(currentArticle) : parseTweetIdentifiers(location.href);
+                const currentContext = parseTweetIdentifiers(location.href);
                 setButtonState(existingButton, historyState(currentContext?.postId));
             }
             return;
@@ -1869,8 +2003,7 @@
         wrap.appendChild(button);
         document.body.appendChild(wrap);
 
-        const article = findActiveMediaArticle();
-        const context = article ? getTweetContext(article) : parseTweetIdentifiers(location.href);
+        const context = parseTweetIdentifiers(location.href);
         if (context) setButtonState(button, historyState(context.postId));
 
         button.addEventListener('click', event => {
@@ -1921,7 +2054,7 @@
         }, true);
     }
 
-    function processAll(articles = document.querySelectorAll('article[data-testid="tweet"]')) {
+    function processAll(articles = document.querySelectorAll('article')) {
         ensureStyles();
         for (const article of articles) {
             if (article.isConnected) createTimelineButton(article);
@@ -1964,7 +2097,7 @@
     }
 
     function observePage() {
-        const articleSelector = 'article[data-testid="tweet"]';
+        const articleSelector = 'article';
         let previousPath = location.pathname;
         const observer = new MutationObserver(mutations => {
             if (location.pathname !== previousPath) {
@@ -1980,13 +2113,24 @@
                     .filter(node => node instanceof Element && !isOwnInjectedNode(node));
                 if (mutation.type !== 'attributes' && !nodes.length) continue;
                 const parent = mutation.target.closest?.(articleSelector);
-                if (parent) changed.add(parent);
-                for (const node of nodes) {
-                    if (!node.isConnected) continue;
-                    if (node.matches(articleSelector)) changed.add(node);
-                    else node.querySelectorAll(articleSelector).forEach(article => changed.add(article));
+                if (parent) {
+                    changed.add(parent);
+                } else {
+                    for (const node of nodes) {
+                        if (!node.isConnected) continue;
+                        if (node.matches(articleSelector)) changed.add(node);
+                        else node.querySelectorAll(articleSelector).forEach(article => changed.add(article));
+                    }
                 }
-                if (isProfileMediaRoute()) profileMediaChanged = true;
+                if (!profileMediaChanged && isProfileMediaRoute()) {
+                    const column = 'main, [data-testid="primaryColumn"]';
+                    if (mutation.target.closest?.(column)) {
+                        profileMediaChanged = mutation.type === 'attributes' || nodes.some(node =>
+                            node.matches('img, a[href*="/status/"]') || node.querySelector('img[src*="pbs.twimg.com/media/"]'));
+                    } else {
+                        profileMediaChanged = nodes.some(node => node.matches(column) || node.querySelector(column));
+                    }
+                }
             }
             if (changed.size || profileMediaChanged) scheduleProcess(changed);
         });

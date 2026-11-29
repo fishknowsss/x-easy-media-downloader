@@ -187,3 +187,20 @@ test('ZIP limit splits only between files and records only handed-off parts', as
     assert.deepEqual(entries, [['a', 'b'], ['large']]);
     assert.deepEqual(saved, ['a', 'b', 'large']);
 });
+
+test('resolved media cache stays bounded and concurrent requests share the same response', async () => {
+    let requests = 0;
+    const core = harness(o => {
+        requests++;
+        queueMicrotask(() => o.onload({ status: 200, response: payload([gif]) }));
+    });
+    await Promise.all([core.resolveMedia(post, null), core.resolveMedia(post, null)]);
+    assert.equal(requests, 1);
+    for (let i = 0; i < 130; i++) await core.resolveMedia({ postId: 'extra' + i }, null);
+    assert.equal(core.state.graphRequests.size, 0);
+    assert.equal(core.state.graphCache.size, 128);
+    assert.equal(core.state.graphCache.has(post.postId), false);
+    assert.equal(core.state.graphCache.get('extra129')[0].typeLabel, 'gif');
+    await core.resolveMedia(post, null);
+    assert.equal(requests, 132);
+});
