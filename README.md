@@ -5,10 +5,13 @@
 [从 Greasy Fork 安装](https://greasyfork.org/scripts/572221-x-easy-media-downloader)　｜　[从 GitHub 安装](https://raw.githubusercontent.com/fishknowsss/x-easy-media-downloader/main/X%20easy%20Media%20Downloader.user.js)　｜　[版本记录](https://github.com/fishknowsss/x-easy-media-downloader/releases)
 
 <picture>
-  <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/screenshots/download-entries-mobile-dark.webp">
   <source media="(max-width: 640px)" srcset="docs/screenshots/download-entries-mobile-light.webp">
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/download-entries-dark.webp">
-  <img src="docs/screenshots/download-entries-light.webp" width="720" alt="X 帖子操作栏最右侧的下载图标，以及媒体查看页和个人主页上的两个浮动按钮">
+  <img src="docs/screenshots/download-entries-light.webp" width="720" alt="浅色模式：帖子右下角、媒体查看页和个人媒体页的下载入口">
+</picture>
+
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/screenshots/download-entries-mobile-dark.webp">
+  <img src="docs/screenshots/download-entries-dark.webp" width="720" alt="深色模式：帖子右下角、媒体查看页和个人媒体页的下载入口">
 </picture>
 
 ## 从哪里下载

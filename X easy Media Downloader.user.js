@@ -7,7 +7,7 @@
 // @description:en Save X/Twitter photos, videos and GIFs, resume individual items, and export profile photos as ZIP archives.
 // @description:zh-CN 保存 X/Twitter 帖子的图片、视频和 GIF，按项续下，将个人主页图片批量打包为 ZIP，支持自定义文件名。
 // @description:zh-TW 儲存 X/Twitter 貼文的圖片、影片與 GIF，接續下載尚未儲存的項目，將個人頁面圖片打包為 ZIP，並自訂檔名。
-// @version      1.2.1
+// @version      1.3.0
 // @author       Fishknowsss
 // @namespace    https://greasyfork.org/users/1441951
 // @homepageURL  https://github.com/fishknowsss/x-easy-media-downloader
@@ -480,18 +480,18 @@ SOFTWARE.
             :root {
                 --xedl-blue: #1da1f2; --xedl-ink: #0f1419; --xedl-muted: #536471; --xedl-border: rgb(117 117 117 / 32%);
                 --xedl-pane: #fafafa; --xedl-pane-glass: rgb(250 250 250 / 86%);
-                --xedl-control: rgb(241 241 241 / 78%); --xedl-rim: rgb(255 255 255 / 88%);
-                --xedl-glint: rgb(255 255 255 / 52%); --xedl-focus: #006faa;
+                --xedl-control: rgb(241 241 241 / 78%); --xedl-rim: rgb(255 255 255 / 46%);
+                --xedl-glint: rgb(255 255 255 / 16%); --xedl-focus: #006faa;
                 --xedl-action: #0f1419; --xedl-on-action: #fff; --xedl-field: rgb(255 255 255 / 66%);
-                --xedl-shadow: rgb(0 0 0 / 18%); --xedl-scheme: light;
+                --xedl-shadow: rgb(0 0 0 / 12%); --xedl-scheme: light;
             }
             :is(html[style*="color-scheme: dark"], html[data-color-mode="dark"], [data-theme="dark"]) {
                 --xedl-ink: #f2f2f2; --xedl-muted: #b0b0b0; --xedl-border: rgb(209 209 209 / 25%);
                 --xedl-pane: #191919; --xedl-pane-glass: rgb(25 25 25 / 89%);
-                --xedl-control: rgb(54 54 54 / 72%); --xedl-rim: rgb(255 255 255 / 32%);
-                --xedl-glint: rgb(255 255 255 / 12%); --xedl-focus: #59b9ff;
+                --xedl-control: rgb(54 54 54 / 72%); --xedl-rim: rgb(255 255 255 / 16%);
+                --xedl-glint: rgb(255 255 255 / 7%); --xedl-focus: #59b9ff;
                 --xedl-action: #eff3f4; --xedl-on-action: #0f1419; --xedl-field: rgb(10 10 10 / 55%);
-                --xedl-shadow: rgb(0 0 0 / 46%); --xedl-scheme: dark;
+                --xedl-shadow: rgb(0 0 0 / 30%); --xedl-scheme: dark;
             }
             article div[role="group"]:has(> .xedl-action-item) { min-height: 32px; }
             .xedl-action-item { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; margin-inline-start: 4px; flex: 0 0 auto; overflow-anchor: none; contain: layout style paint; }
@@ -499,7 +499,7 @@ SOFTWARE.
                 box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
                 font: inherit; cursor: pointer; color: var(--xedl-ink); border: 1px solid var(--xedl-border);
                 background: linear-gradient(155deg, var(--xedl-glint), transparent 56%), var(--xedl-control);
-                box-shadow: inset 0 1px 0 var(--xedl-rim), inset 0 -1px 1px var(--xedl-border);
+                box-shadow: inset 0 1px 0 var(--xedl-rim);
                 transition: transform 140ms ease, color 140ms ease, border-color 140ms ease;
             }
             .xedl-button { width: 32px; height: 32px; border-radius: 50%; padding: 0; }
@@ -514,7 +514,7 @@ SOFTWARE.
             .xedl-floating-wrap { position: fixed; z-index: 2147483640; left: 16px; top: 50%; transform: translateY(-50%); overflow-anchor: none; }
             .xedl-batch-floating-wrap { position: fixed; z-index: 2147483640; left: 66.666vw; bottom: 24px; transform: translateX(-50%); overflow-anchor: none; }
             .xedl-floating-button { min-width: 44px; height: 44px; padding: 0 15px; border-radius: 999px;
-                background-color: var(--xedl-pane); box-shadow: inset 0 1px 0 var(--xedl-rim), 0 3px 10px var(--xedl-shadow); }
+                background-color: var(--xedl-pane); box-shadow: inset 0 1px 0 var(--xedl-rim), 0 2px 6px var(--xedl-shadow); }
             .xedl-floating-button span { font-size: 13px; font-weight: 600; }
             #${TOAST_CONTAINER_ID} { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 2147483646; pointer-events: none; }
             .xedl-toast { min-width: 220px; max-width: 360px; background: rgba(15, 20, 25, 0.92); color: #fff; border-radius: 14px; padding: 12px 14px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.24); font-size: 13px; line-height: 1.45; opacity: 0; transform: translateY(8px); transition: opacity 0.18s ease, transform 0.18s ease; }
@@ -526,12 +526,12 @@ SOFTWARE.
                 box-sizing: border-box; color-scheme: var(--xedl-scheme); color: var(--xedl-ink); width: min(580px, 100%);
                 max-height: calc(100% - 4px); overflow: auto; padding: 24px; margin: auto 0;
                 border: 1px solid var(--xedl-border); border-radius: 24px; background: linear-gradient(145deg, var(--xedl-glint), transparent 52%), var(--xedl-pane);
-                box-shadow: inset 0 1px 0 var(--xedl-rim), inset 0 0 0 1px var(--xedl-glint), 0 4px 8px var(--xedl-shadow), 0 20px 56px var(--xedl-shadow);
+                box-shadow: inset 0 1px 0 var(--xedl-rim), inset 0 0 0 1px var(--xedl-glint), 0 2px 4px var(--xedl-shadow), 0 14px 38px var(--xedl-shadow);
             }
             .xedl-modal-card.xedl-modal-card-wide { width: min(1100px, 100%); display: flex; flex-direction: column; overflow: hidden; }
             @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
                 .xedl-modal-card, .xedl-floating-button { background-color: var(--xedl-pane-glass);
-                    -webkit-backdrop-filter: blur(14px) saturate(1.16); backdrop-filter: blur(14px) saturate(1.16); }
+                    -webkit-backdrop-filter: blur(10px) saturate(1.06); backdrop-filter: blur(10px) saturate(1.06); }
             }
             .xedl-modal-card h2 { font-size: 20px; font-weight: 700; margin: 0 0 18px; }
             .xedl-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 16px; }
@@ -582,7 +582,7 @@ SOFTWARE.
             .xedl-btn { border: 1px solid transparent; border-radius: 999px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; padding: 9px 16px; transition: transform 0.18s ease, opacity 0.18s ease; }
             .xedl-btn:hover:not(:disabled) { border-color: var(--xedl-focus); }
             .xedl-btn:disabled { opacity: .5; cursor: default; }
-            .xedl-btn-primary { background: linear-gradient(165deg, var(--xedl-glint), transparent 36%), var(--xedl-action); color: var(--xedl-on-action); box-shadow: inset 0 1px 0 var(--xedl-rim), 0 2px 4px var(--xedl-shadow); }
+            .xedl-btn-primary { background: linear-gradient(165deg, var(--xedl-glint), transparent 36%), var(--xedl-action); color: var(--xedl-on-action); box-shadow: 0 1px 2px var(--xedl-shadow); }
             .xedl-btn-secondary { background: transparent; border-color: var(--xedl-border); color: inherit; }
             .xedl-btn-ghost { background: transparent; color: var(--xedl-muted); }
             .xedl-media-card:has(:focus-visible) { outline: 2px solid var(--xedl-focus); outline-offset: -3px; }
