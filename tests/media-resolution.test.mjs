@@ -20,7 +20,7 @@ function harness(gmRequest = () => { throw new Error('Unexpected request'); }, g
         GM_xmlhttpRequest: gmRequest, ...globals,
     };
     vm.runInNewContext(source.replace(startup,
-        `    globalThis.core = { collectDomMedia, collectGraphMedia, pickBestVideoVariant, resolveMedia, collectVisibleBatchMediaItems, collectBatchMediaItemsDuringScroll, historyState, buildFilename, fetchMediaBlob, getErrorMessage, saveZipParts, state };\n    return;\n${startup}`), context);
+        `    globalThis.core = { getLangCode, parseTweetIdentifiers, collectDomMedia, collectGraphMedia, pickBestVideoVariant, resolveMedia, collectVisibleBatchMediaItems, collectBatchMediaItemsDuringScroll, historyState, buildFilename, fetchMediaBlob, getErrorMessage, saveZipParts, state };\n    return;\n${startup}`), context);
     return context.core;
 }
 
@@ -238,7 +238,7 @@ test('ZIP limit splits only between files and records only handed-off parts', as
         fflate: { zip(files, options, done) { entries.push(Object.keys(files)); done(null, new Uint8Array()); } },
     });
     const failed = await core.saveZipParts(urls.map(url => ({ url })), 'demo.zip', item => item.url,
-        { update() {} }, items => saved.push(...Array.from(items, item => item.url)), true);
+        { update() {} }, items => saved.push(...Array.from(items, item => item.url)), () => {});
     assert.equal(failed, 1);
     assert.deepEqual(handedOff, ['demo-part-01.zip', 'demo-part-02.zip']);
     assert.deepEqual(entries, [['a', 'b'], ['large']]);
@@ -260,4 +260,161 @@ test('resolved media cache stays bounded and concurrent requests share the same 
     assert.equal(core.state.graphCache.get('extra129')[0].typeLabel, 'gif');
     await core.resolveMedia(post, null);
     assert.equal(requests, 132);
+});
+
+const videoMedia = {
+    type: 'video',
+    media_url_https: 'https://pbs.twimg.com/ext_tw_video_thumb/999/pu/img/thumb.jpg',
+    video_info: {
+        variants: [
+            { content_type: 'video/mp4', url: 'https://video.twimg.com/ext_tw_video/999/pu/vid/1280x720/clip.mp4', bitrate: 2176000 },
+        ],
+    },
+};
+
+test('language detection falls back to Chinese browser locale when X page lang is English', () => {
+    const zhBrowser = harness(undefined, {
+        navigator: { userAgent: 'test', language: 'zh-CN', languages: ['zh-CN', 'en-US'] },
+        document: { cookie: '', documentElement: { lang: 'en' } },
+    });
+    assert.equal(zhBrowser.getLangCode(), 'zh-CN');
+
+    const enBrowser = harness(undefined, {
+        navigator: { userAgent: 'test', language: 'en-US', languages: ['en-US'] },
+        document: { cookie: '', documentElement: { lang: 'en' } },
+    });
+    assert.equal(enBrowser.getLangCode(), 'en');
+});
+
+test('parseTweetIdentifiers recognizes /i/web/status and /i/status URLs', () => {
+    const core = harness();
+    assert.deepEqual({ ...core.parseTweetIdentifiers('https://x.com/i/web/status/1900001') }, { userId: '', postId: '1900001' });
+    assert.deepEqual({ ...core.parseTweetIdentifiers('https://x.com/i/status/1900002') }, { userId: '', postId: '1900002' });
+});
+
+test('quote tweet resolves video from quoted_status_result wrapped in TweetWithVisibilityResults', async () => {
+    let calls = 0;
+    const core = harness(o => {
+        calls++;
+        o.onload({
+            status: 200,
+            response: {
+                data: {
+                    tweetResult: {
+                        result: {
+                            legacy: { quoted_status_id_str: '456' },
+                            quoted_status_result: {
+                                result: {
+                                    __typename: 'TweetWithVisibilityResults',
+                                    tweet: { legacy: { extended_entities: { media: [videoMedia] } } },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        });
+    });
+    const article = domArticle([], true);
+    const items = await core.resolveMedia(post, article);
+    assert.equal(calls, 1);
+    assert.equal(items.length, 1);
+    assert.equal(items[0].typeLabel, 'video');
+    assert.equal(items[0].url, videoMedia.video_info.variants[0].url);
+});
+
+test('retweet and retweet-of-quote resolve media from retweeted_status_result', () => {
+    const core = harness();
+    const rtOfQuote = {
+        data: {
+            tweetResult: {
+                result: {
+                    legacy: {
+                        retweeted_status_result: {
+                            result: {
+                                legacy: {},
+                                quoted_status_result: {
+                                    result: { legacy: { extended_entities: { media: [videoMedia] } } },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    };
+    const items = core.collectGraphMedia(rtOfQuote);
+    assert.equal(items.length, 1);
+    assert.equal(items[0].typeLabel, 'video');
+});
+
+test('quote tweet falls back to quoted_status_id_str when quoted_status_result is missing', async () => {
+    const requestedIds = [];
+    const core = harness(o => {
+        const match = decodeURI(o.url).match(/"tweetId":"(\d+)"/);
+        const id = match?.[1];
+        requestedIds.push(id);
+        if (id === '123') {
+            o.onload({
+                status: 200,
+                response: { data: { tweetResult: { result: { legacy: { quoted_status_id_str: '456' } } } } },
+            });
+        } else {
+            o.onload({ status: 200, response: payload([videoMedia]) });
+        }
+    });
+    const items = await core.resolveMedia(post, domArticle([], true));
+    assert.deepEqual(requestedIds, ['123', '456']);
+    assert.equal(items.length, 1);
+    assert.equal(items[0].typeLabel, 'video');
+});
+
+test('outer photo plus quoted video resolves both without partial warning', async () => {
+    let warnings = 0;
+    const outerPhoto = { type: 'photo', media_url_https: 'https://pbs.twimg.com/media/OuterA.jpg', original_info: { width: 1200 } };
+    const core = harness(o => {
+        o.onload({
+            status: 200,
+            response: {
+                data: {
+                    tweetResult: {
+                        result: {
+                            legacy: { extended_entities: { media: [outerPhoto] } },
+                            quoted_status_result: {
+                                result: { legacy: { extended_entities: { media: [videoMedia] } } },
+                            },
+                        },
+                    },
+                },
+            },
+        });
+    });
+    const items = await core.resolveMedia(post, domArticle([photoNode('OuterA')], true), () => warnings++);
+    assert.equal(warnings, 0);
+    assert.deepEqual(Array.from(items, i => i.typeLabel), ['photo', 'video']);
+});
+
+test('DOM quote status link acts as fallback when outer tweet API returns no media', async () => {
+    const requestedIds = [];
+    const core = harness(o => {
+        const match = decodeURI(o.url).match(/"tweetId":"(\d+)"/);
+        const id = match?.[1];
+        requestedIds.push(id);
+        if (id === '123') {
+            o.onload({ status: 200, response: { data: { tweetResult: { result: { legacy: {} } } } } });
+        } else {
+            o.onload({ status: 200, response: payload([videoMedia]) });
+        }
+    });
+    const article = {
+        querySelectorAll(selector) {
+            if (selector === 'a[href*="/status/"]') return [{ href: 'https://x.com/quoted_author/status/789' }];
+            if (selector === 'div[data-testid="videoPlayer"]') return [emptyArticle];
+            return [];
+        },
+    };
+    const items = await core.resolveMedia(post, article);
+    assert.deepEqual(requestedIds, ['123', '789']);
+    assert.equal(items.length, 1);
+    assert.equal(items[0].typeLabel, 'video');
 });

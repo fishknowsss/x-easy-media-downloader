@@ -7,7 +7,7 @@
 // @description:en Save X/Twitter photos, videos and GIFs, resume individual items, and export profile photos as ZIP archives.
 // @description:zh-CN 保存 X/Twitter 帖子的图片、视频和 GIF，按项续下，将个人主页图片批量打包为 ZIP，支持自定义文件名。
 // @description:zh-TW 儲存 X/Twitter 貼文的圖片、影片與 GIF，接續下載尚未儲存的項目，將個人頁面圖片打包為 ZIP，並自訂檔名。
-// @version      1.3.1
+// @version      1.3.2
 // @author       Fishknowsss
 // @namespace    https://greasyfork.org/users/1441951
 // @homepageURL  https://github.com/fishknowsss/x-easy-media-downloader
@@ -133,7 +133,18 @@ SOFTWARE.
             button: { idle: '下载媒体', loading: '下载中', partial: '已下载部分媒体', done: '已下载', failed: '下载失败' },
             menu: {
                 openSettings: 'X_easyDownload: 打开设置',
+                openHistory: 'X_easyDownload: 下载记录',
                 clearHistory: 'X_easyDownload: 清空下载历史'
+            },
+            contextMenu: { label: '下载操作', history: '下载记录', settings: '设置' },
+            activity: {
+                title: '下载记录', all: '全部', failed: '失败', close: '关闭', loading: '正在读取下载记录…',
+                empty: '还没有下载记录', noFailures: '没有失败记录', disabled: '本地下载历史已关闭', readFailed: '无法读取本地下载记录',
+                complete: '已交给浏览器', partial: '已提交部分文件', failedStatus: '下载失败', original: '查看原帖', profile: '查看媒体页',
+                post: '帖子媒体', batch: '批量下载', detailsLink: '查看失败记录',
+                files: '个文件', skipped: '个文件失败', resolve: '解析媒体', transfer: '获取文件', collect: '采集媒体',
+                timeout: '请求超时', network: '网络请求失败', aborted: '请求已中断', missing: '未能解析全部媒体', other: '操作失败',
+                summary: '记录保存在当前浏览器。文件是否已保存，请查看浏览器的下载内容。'
             },
             modal: {
                 title: 'X_easyDownload 设置',
@@ -177,7 +188,18 @@ SOFTWARE.
             button: { idle: 'Download media', loading: 'Downloading', partial: 'Partially downloaded', done: 'Downloaded', failed: 'Download failed' },
             menu: {
                 openSettings: 'X_easyDownload: Open settings',
+                openHistory: 'X_easyDownload: Download history',
                 clearHistory: 'X_easyDownload: Clear download history'
+            },
+            contextMenu: { label: 'Download actions', history: 'Download history', settings: 'Settings' },
+            activity: {
+                title: 'Download history', all: 'All', failed: 'Failed', close: 'Close', loading: 'Loading download history…',
+                empty: 'No downloads yet', noFailures: 'No failed downloads', disabled: 'Local download history is turned off', readFailed: 'Could not read download history',
+                complete: 'Sent to browser', partial: 'Some files sent', failedStatus: 'Download failed', original: 'View post', profile: 'View media page',
+                post: 'Post media', batch: 'Batch download', detailsLink: 'View failure history',
+                files: 'files', skipped: 'files failed', resolve: 'Resolve media', transfer: 'Fetch files', collect: 'Collect media',
+                timeout: 'Request timed out', network: 'Network request failed', aborted: 'Request aborted', missing: 'Could not resolve all media', other: 'Operation failed',
+                summary: 'History stays in this browser. Check your browser downloads to see whether files were saved.'
             },
             modal: {
                 title: 'X_easyDownload Settings',
@@ -236,7 +258,13 @@ SOFTWARE.
     const host = location.hostname;
 
     function getLangCode() {
-        return document.documentElement.lang?.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en';
+        const pageLang = document.documentElement?.lang?.toLowerCase() || '';
+        if (pageLang.startsWith('zh')) return 'zh-CN';
+        const browserLangs = Array.isArray(navigator.languages) && navigator.languages.length
+            ? navigator.languages
+            : [navigator.language];
+        if (browserLangs.some(lang => String(lang || '').toLowerCase().startsWith('zh'))) return 'zh-CN';
+        return 'en';
     }
 
     function t(path) {
@@ -511,59 +539,132 @@ SOFTWARE.
         style.textContent = `
             :root {
                 --xedl-blue: #1da1f2; --xedl-ink: #0f1419; --xedl-muted: #536471; --xedl-border: rgb(117 117 117 / 32%);
-                --xedl-pane: #fafafa; --xedl-pane-glass: rgb(250 250 250 / 86%);
-                --xedl-control: rgb(241 241 241 / 78%); --xedl-rim: rgb(255 255 255 / 46%);
-                --xedl-glint: rgb(255 255 255 / 16%); --xedl-focus: #006faa;
+                --xedl-pane: #fafafa; --xedl-pane-glass: rgb(250 250 250 / 82%);
+                --xedl-control: rgb(241 241 241 / 78%); --xedl-rim: rgb(255 255 255 / 54%);
+                --xedl-glint: rgb(255 255 255 / 20%); --xedl-focus: #006faa;
                 --xedl-action: #0f1419; --xedl-on-action: #fff; --xedl-field: rgb(255 255 255 / 66%);
                 --xedl-shadow: rgb(0 0 0 / 12%); --xedl-scheme: light;
+                --xedl-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
             }
             :is(html[style*="color-scheme: dark"], html[data-color-mode="dark"], [data-theme="dark"]) {
                 --xedl-ink: #f2f2f2; --xedl-muted: #b0b0b0; --xedl-border: rgb(209 209 209 / 25%);
-                --xedl-pane: #191919; --xedl-pane-glass: rgb(25 25 25 / 89%);
-                --xedl-control: rgb(54 54 54 / 72%); --xedl-rim: rgb(255 255 255 / 16%);
-                --xedl-glint: rgb(255 255 255 / 7%); --xedl-focus: #59b9ff;
+                --xedl-pane: #191919; --xedl-pane-glass: rgb(25 25 25 / 84%);
+                --xedl-control: rgb(54 54 54 / 72%); --xedl-rim: rgb(255 255 255 / 18%);
+                --xedl-glint: rgb(255 255 255 / 8%); --xedl-focus: #59b9ff;
                 --xedl-action: #eff3f4; --xedl-on-action: #0f1419; --xedl-field: rgb(10 10 10 / 55%);
                 --xedl-shadow: rgb(0 0 0 / 30%); --xedl-scheme: dark;
             }
             article div[role="group"]:has(> .xedl-action-item) { min-height: 32px; }
-            .xedl-action-item { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; margin-inline-start: 4px; flex: 0 0 auto; overflow-anchor: none; contain: layout style paint; }
+            .xedl-action-item { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; margin-inline-start: 4px; flex: 0 0 auto; overflow-anchor: none; }
             .xedl-button, .xedl-floating-button {
-                box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+                position: relative; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
                 font: inherit; cursor: pointer; color: var(--xedl-ink); border: 1px solid var(--xedl-border);
                 background: linear-gradient(155deg, var(--xedl-glint), transparent 56%), var(--xedl-control);
                 box-shadow: inset 0 1px 0 var(--xedl-rim);
-                transition: transform 140ms ease, color 140ms ease, border-color 140ms ease;
+                transition: transform 160ms var(--xedl-ease-out), color 180ms ease, border-color 180ms ease, background-color 180ms ease;
             }
             .xedl-button { width: 32px; height: 32px; border-radius: 50%; padding: 0; }
-            .xedl-button:hover, .xedl-floating-button:hover { color: var(--xedl-focus); border-color: currentColor; }
-            .xedl-button:active, .xedl-floating-button:active, .xedl-btn:active { transform: scale(.96); }
+            .xedl-button::after, .xedl-floating-button::after {
+                content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
+                border: 1.5px solid var(--xedl-focus); opacity: 0; transform: scale(0.92);
+            }
+            @media (hover: hover) and (pointer: fine) {
+                .xedl-button:hover, .xedl-floating-button:hover { color: var(--xedl-focus); border-color: currentColor; }
+                :is(.xedl-button, .xedl-floating-button).xedl-state-idle:hover .xedl-dl-arrow { transform: translateY(1.4px); }
+            }
+            .xedl-button:active, .xedl-floating-button:active, .xedl-btn:active { transform: scale(.95); }
             .xedl-button:focus-visible, .xedl-floating-button:focus-visible { outline: 2px solid var(--xedl-focus); outline-offset: -3px; }
             :is(.xedl-button,.xedl-floating-button):is(.xedl-state-done,.xedl-state-partial) { color: var(--xedl-focus); }
-            .xedl-state-loading { cursor: progress; }
-            :is(.xedl-button,.xedl-floating-button).xedl-state-failed { color: #c7473e; }
-            .xedl-button svg, .xedl-floating-button svg { width: 20px; height: 20px; display: block; }
+            .xedl-state-loading { cursor: default; color: var(--xedl-focus); border-color: color-mix(in srgb, var(--xedl-focus) 55%, var(--xedl-border)); }
+            :is(.xedl-button,.xedl-floating-button).xedl-state-failed { color: #c7473e; border-color: color-mix(in srgb, #c7473e 55%, var(--xedl-border)); }
+            :is(html[style*="color-scheme: dark"], html[data-color-mode="dark"], [data-theme="dark"]) :is(.xedl-button,.xedl-floating-button).xedl-state-failed { color: #ff8a84; }
+            .xedl-dl-arrow { transition: transform 180ms var(--xedl-ease-out); }
+            .xedl-spin-arc { transform-origin: 12px 12px; animation: xedl-orbit 880ms linear infinite; }
+            .xedl-loading-arrow { animation: xedl-arrow-flow 1.1s ease-in-out infinite; }
+            [data-state-enter] .xedl-icon svg { animation: xedl-icon-in 190ms var(--xedl-ease-out) both; }
+            [data-state-enter="done"], [data-state-enter="partial"] { animation: xedl-settle 260ms var(--xedl-ease-out); }
+            [data-state-enter="done"]::after { animation: xedl-ring-pulse 420ms var(--xedl-ease-out); }
+            :is([data-state-enter="done"], [data-state-enter="partial"]) .xedl-check-path {
+                stroke-dasharray: 1; stroke-dashoffset: 1; animation: xedl-draw 260ms var(--xedl-ease-out) 40ms forwards;
+            }
+            [data-state-enter="failed"] { animation: xedl-shake 260ms var(--xedl-ease-out); }
+            @keyframes xedl-orbit { to { transform: rotate(360deg); } }
+            @keyframes xedl-arrow-flow { 0%, 100% { transform: translateY(-1px); } 50% { transform: translateY(1.4px); } }
+            @keyframes xedl-icon-in { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
+            @keyframes xedl-settle { 0% { transform: scale(0.92); } 55% { transform: scale(1.06); } 100% { transform: scale(1); } }
+            @keyframes xedl-ring-pulse { from { opacity: 0.45; transform: scale(0.94); } to { opacity: 0; transform: scale(1.38); } }
+            @keyframes xedl-draw { to { stroke-dashoffset: 0; } }
+            @keyframes xedl-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-2.5px); } 65% { transform: translateX(2.5px); } }
+            @keyframes xedl-fade { from { opacity: 0; } to { opacity: 1; } }
+            #${SCRIPT_ID}-menu { position: fixed; inset: auto; margin: 0; z-index: 2147483646; box-sizing: border-box; width: max-content;
+                max-width: calc(100vw - 16px); min-width: 162px; padding: 5px; border: 1px solid var(--xedl-border); border-radius: 16px;
+                color: var(--xedl-ink); background: linear-gradient(145deg, var(--xedl-glint), transparent 56%), var(--xedl-pane);
+                box-shadow: inset 0 1px 0 var(--xedl-rim), inset 0 0 0 1px var(--xedl-glint), 0 2px 6px var(--xedl-shadow), 0 12px 32px var(--xedl-shadow);
+                color-scheme: var(--xedl-scheme); animation: xedl-menu-in 160ms var(--xedl-ease-out) both; }
+            @keyframes xedl-menu-in { from { opacity: 0; transform: scale(0.95) translateY(-2px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+            #${SCRIPT_ID}-menu button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 36px; padding: 0 10px;
+                border: 1px solid transparent; border-radius: 10px; color: inherit; background: transparent; text-align: start; font: inherit; font-size: 14px; cursor: pointer;
+                transition: background-color 140ms ease, color 140ms ease; }
+            #${SCRIPT_ID}-menu button:hover, #${SCRIPT_ID}-menu button:focus-visible { background: var(--xedl-control); }
+            #${SCRIPT_ID}-menu button:focus-visible { outline: 2px solid var(--xedl-focus); outline-offset: -2px; }
+            #${SCRIPT_ID}-menu svg { width: 16px; height: 16px; flex: none; }
+            .xedl-button svg, .xedl-floating-button svg { width: 19px; height: 19px; display: block; overflow: visible; }
             .xedl-icon, .xedl-icon *, .xedl-label { pointer-events: none; user-select: none; }
+            .xedl-icon { display: inline-flex; align-items: center; justify-content: center; }
             .xedl-floating-wrap { position: fixed; z-index: 2147483640; left: 16px; top: 50%; transform: translateY(-50%); overflow-anchor: none; }
             .xedl-batch-floating-wrap { position: fixed; z-index: 2147483640; left: 66.666vw; bottom: 24px; transform: translateX(-50%); overflow-anchor: none; }
             .xedl-floating-button { min-width: 44px; height: 44px; padding: 0 15px; border-radius: 999px;
                 background-color: var(--xedl-pane); box-shadow: inset 0 1px 0 var(--xedl-rim), 0 2px 6px var(--xedl-shadow); }
             .xedl-floating-button span { font-size: 13px; font-weight: 600; }
             #${TOAST_CONTAINER_ID} { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 2147483646; pointer-events: none; }
-            .xedl-toast { min-width: 220px; max-width: 360px; background: rgba(15, 20, 25, 0.92); color: #fff; border-radius: 14px; padding: 12px 14px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.24); font-size: 13px; line-height: 1.45; opacity: 0; transform: translateY(8px); transition: opacity 0.18s ease, transform 0.18s ease; }
+            .xedl-toast { min-width: 220px; max-width: 360px; background: rgba(15, 20, 25, 0.86); color: #fff; border: 1px solid rgb(255 255 255 / 14%); border-radius: 16px; padding: 12px 14px; box-shadow: inset 0 1px 0 rgb(255 255 255 / 14%), 0 12px 30px rgba(0, 0, 0, 0.24); font-size: 13px; line-height: 1.45; opacity: 0; transform: translateY(8px); transition: opacity 180ms var(--xedl-ease-out), transform 180ms var(--xedl-ease-out); }
             .xedl-toast-action { display: block; pointer-events: auto; font: inherit; margin-top: 8px; cursor: pointer; }
+            .xedl-toast-action.xedl-history-action { min-height: 28px; padding: 3px 9px; border-radius: 8px;
+                border: 1px solid rgb(255 255 255 / 28%); color: inherit; background: rgb(255 255 255 / 6%); transition: background-color 140ms ease; }
+            .xedl-history-action:hover { background: rgb(255 255 255 / 16%); }
+            .xedl-history-action:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
             .xedl-toast.xedl-visible { opacity: 1; transform: translateY(0); }
-            #${MODAL_ID} { position: fixed; inset: 0; z-index: 2147483645; display: flex; align-items: flex-start; justify-content: center; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; box-sizing: border-box; background: transparent; padding: 20px; overflow-y: auto; }
-            #${MODAL_ID}::backdrop { background: rgba(15, 20, 25, 0.56); }
+            #${MODAL_ID} { position: fixed; inset: 0; z-index: 2147483645; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; box-sizing: border-box; background: transparent; padding: 20px; overflow-y: auto; }
+            #${MODAL_ID}[open] { display: flex; align-items: flex-start; justify-content: center; }
+            #${MODAL_ID}::backdrop { background: rgba(15, 20, 25, 0.48); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+            #${MODAL_ID}:has(.xedl-history-card) { overscroll-behavior: contain; }
+            #${MODAL_ID}:has(.xedl-history-card)::backdrop { overflow: hidden; overscroll-behavior: contain; }
             .xedl-modal-card {
                 box-sizing: border-box; color-scheme: var(--xedl-scheme); color: var(--xedl-ink); width: min(580px, 100%);
                 max-height: calc(100% - 4px); overflow: auto; padding: 24px; margin: auto 0;
                 border: 1px solid var(--xedl-border); border-radius: 24px; background: linear-gradient(145deg, var(--xedl-glint), transparent 52%), var(--xedl-pane);
                 box-shadow: inset 0 1px 0 var(--xedl-rim), inset 0 0 0 1px var(--xedl-glint), 0 2px 4px var(--xedl-shadow), 0 14px 38px var(--xedl-shadow);
+                animation: xedl-modal-in 210ms var(--xedl-ease-out) both;
             }
+            @keyframes xedl-modal-in { from { opacity: 0; transform: scale(0.97) translateY(6px); } to { opacity: 1; transform: scale(1) translateY(0); } }
             .xedl-modal-card.xedl-modal-card-wide { width: min(1100px, 100%); display: flex; flex-direction: column; overflow: hidden; }
+            .xedl-history-card { width: min(640px, 100%); }
+            .xedl-history-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+            .xedl-history-card .xedl-history-head h2 { margin: 0; }
+            .xedl-history-filters { display: flex; align-items: center; justify-content: flex-start; gap: 5px; margin: 0 0 12px; }
+            .xedl-history-control { min-height: 32px; border: 1px solid transparent; border-radius: 9px; padding: 4px 10px;
+                background: transparent; color: var(--xedl-muted); font: inherit; font-size: 14px; line-height: 1.4; cursor: pointer;
+                transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease; }
+            .xedl-history-control:hover, .xedl-history-control[aria-pressed="true"] { background: linear-gradient(160deg, var(--xedl-glint), transparent 55%), var(--xedl-control); color: var(--xedl-ink); }
+            .xedl-history-control[aria-pressed="true"] { font-weight: 600; border-color: var(--xedl-border); box-shadow: inset 0 1px 0 var(--xedl-rim); }
+            .xedl-history-control:disabled { opacity: .6; cursor: default; }
+            .xedl-history-card :is(button,a):focus-visible { outline: 2px solid var(--xedl-focus); outline-offset: -2px; }
+            .xedl-history-list { list-style: none; margin: 0; padding: 0; border-block-start: 1px solid var(--xedl-border); }
+            .xedl-history-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px 12px;
+                padding: 12px 0; border-bottom: 1px solid var(--xedl-border); font-size: 14px; }
+            .xedl-history-subject { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+            .xedl-history-meta, .xedl-history-note { margin: 0; color: var(--xedl-muted); font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+            .xedl-history-meta span { display: inline-block; }
+            .xedl-history-note { margin-top: 12px; }
+            .xedl-history-state { font-size: 12px; font-weight: 600; color: var(--xedl-muted); text-align: end; }
+            .xedl-history-state[data-failed] { color: #a32624; }
+            :is(html[style*="color-scheme: dark"], html[data-color-mode="dark"], [data-theme="dark"]) .xedl-history-state[data-failed] { color: #ff9995; }
+            .xedl-history-link { align-self: center; color: var(--xedl-focus); text-align: end; text-underline-offset: 3px; font-size: 12px; }
+            .xedl-history-message { margin: 0; padding: 34px 0; border-block-start: 1px solid var(--xedl-border); color: var(--xedl-muted); font-size: 14px; }
             @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-                .xedl-modal-card, .xedl-floating-button { background-color: var(--xedl-pane-glass);
-                    -webkit-backdrop-filter: blur(10px) saturate(1.06); backdrop-filter: blur(10px) saturate(1.06); }
+                .xedl-modal-card, .xedl-floating-button, #${SCRIPT_ID}-menu { background-color: var(--xedl-pane-glass);
+                    -webkit-backdrop-filter: blur(14px) saturate(1.12); backdrop-filter: blur(14px) saturate(1.12); }
+                .xedl-toast { -webkit-backdrop-filter: blur(12px) saturate(1.1); backdrop-filter: blur(12px) saturate(1.1); }
             }
             .xedl-modal-card h2 { font-size: 20px; font-weight: 700; margin: 0 0 18px; }
             .xedl-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 16px; }
@@ -624,10 +725,14 @@ SOFTWARE.
                 .xedl-batch-floating-wrap { left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); }
             }
             @media (prefers-reduced-motion: reduce) {
-                .xedl-button, .xedl-floating-button, .xedl-btn, .xedl-toast { transition: none; }
+                .xedl-button, .xedl-floating-button, .xedl-btn, .xedl-toast, .xedl-dl-arrow { transition: none; }
+                .xedl-loading-arrow, [data-state-enter="done"], [data-state-enter="partial"], [data-state-enter="failed"], [data-state-enter="done"]::after { animation: none; }
+                .xedl-modal-card, #${SCRIPT_ID}-menu, [data-state-enter] .xedl-icon svg { animation-name: xedl-fade; }
+                :is([data-state-enter="done"], [data-state-enter="partial"]) .xedl-check-path { stroke-dasharray: none; stroke-dashoffset: 0; animation: none; }
             }
             @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-                .xedl-modal-card, .xedl-floating-button { background: var(--xedl-pane); -webkit-backdrop-filter: none; backdrop-filter: none; }
+                .xedl-modal-card, .xedl-floating-button, #${SCRIPT_ID}-menu { background: var(--xedl-pane); -webkit-backdrop-filter: none; backdrop-filter: none; }
+                .xedl-toast, #${MODAL_ID}::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
             }
         `;
         document.documentElement.appendChild(style);
@@ -656,10 +761,10 @@ SOFTWARE.
         let timer = null;
 
         const api = {
-            action(label, handler) {
+            action(label, handler, className = '') {
                 const button = document.createElement('button');
                 button.type = 'button';
-                button.className = 'xedl-toast-action';
+                button.className = className ? `xedl-toast-action ${className}` : 'xedl-toast-action';
                 button.textContent = label;
                 button.onclick = () => { handler(); button.disabled = true; };
                 toast.appendChild(button);
@@ -713,17 +818,51 @@ SOFTWARE.
             state.historyCache.clear();
             return;
         }
+        const entries = await readHistory();
+        if (!state.config.rememberHistory) return;
+        for (const entry of entries) {
+            if (entry.kind !== 'failure' && !state.historyCache.has(entry.postId)) state.historyCache.set(entry.postId, entry);
+        }
+    }
+
+    async function readHistory() {
         const db = await openDB();
-        const entries = await new Promise((resolve, reject) => {
+        return new Promise((resolve, reject) => {
             const transaction = db.transaction(STORE_NAME, 'readonly');
             const store = transaction.objectStore(STORE_NAME);
             const request = store.getAll();
             request.onsuccess = () => resolve(request.result || []);
             request.onerror = () => reject(request.error);
         });
+    }
+
+    function buildFailureRecord(context, stage, error, failedCount) {
+        const message = typeof error?.message === 'string' ? error.message : '';
+        const status = Number(error?.cause?.status || message.match(/failed with status (\d{3})/i)?.[1]);
+        const reason = !error ? 'missing' : /timeout/i.test(message) || status === 408 ? 'timeout'
+            : message === 'Network request failed' ? 'network' : message === 'Request aborted' ? 'aborted' : 'other';
+        return {
+            kind: 'failure', postId: `failure:${crypto.randomUUID()}`, sourcePostId: context.postId || '',
+            userId: context.userId || '', userName: context.userName || '', batch: !!context.batch,
+            downloadedAt: new Date().toISOString(), stage, reason,
+            status: status >= 400 && status <= 599 ? status : null, failedCount
+        };
+    }
+
+    async function markFailure(context, stage, error, failedCount) {
         if (!state.config.rememberHistory) return;
-        for (const entry of entries) {
-            if (!state.historyCache.has(entry.postId)) state.historyCache.set(entry.postId, entry);
+        try {
+            const db = await openDB();
+            if (!state.config.rememberHistory) return;
+            const entry = buildFailureRecord(context, stage, error, failedCount);
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE_NAME, 'readwrite');
+                tx.objectStore(STORE_NAME).put(entry);
+                tx.oncomplete = resolve;
+                tx.onabort = () => reject(tx.error);
+            });
+        } catch (error) {
+            console.warn(SCRIPT_ID, error);
         }
     }
 
@@ -809,9 +948,11 @@ SOFTWARE.
 
     function parseTweetIdentifiers(url) {
         if (!url) return null;
+        const webMatch = url.match(/^https?:\/\/(?:www\.)?(?:twitter\.com|x\.com)\/i\/web\/status\/(\d+)/i);
+        if (webMatch) return { userId: '', postId: webMatch[1] };
         const match = url.match(/^https?:\/\/(?:www\.)?(?:twitter\.com|x\.com)\/([^/?#]+)\/status\/(\d+)/i);
         if (!match) return null;
-        return { userId: match[1], postId: match[2] };
+        return { userId: match[1] === 'i' ? '' : match[1], postId: match[2] };
     }
 
     function isMediaViewRoute() {
@@ -943,11 +1084,18 @@ SOFTWARE.
         return Array.from(unique.values());
     }
 
-    function hasQuoteCandidate(article, mainPostId) {
-        return Array.from(article.querySelectorAll('a[href*="/status/"]')).some(anchor => {
+    function collectQuotePostIds(article, mainPostId) {
+        if (!article?.querySelectorAll) return [];
+        const ids = [];
+        const seen = new Set(mainPostId ? [String(mainPostId)] : []);
+        for (const anchor of article.querySelectorAll('a[href*="/status/"]')) {
             const parsed = parseTweetIdentifiers(anchor.href);
-            return parsed && parsed.postId !== mainPostId;
-        });
+            if (parsed?.postId && !seen.has(parsed.postId)) {
+                seen.add(parsed.postId);
+                ids.push(parsed.postId);
+            }
+        }
+        return ids;
     }
 
     function quickHasMedia(article) {
@@ -1029,34 +1177,85 @@ SOFTWARE.
         };
     }
 
-    async function fetchTweetMedia(postId) {
-        if (state.graphCache.has(postId)) return state.graphCache.get(postId);
+    function getRelatedTweetIds(tweet) {
+        const ids = [];
+        const seen = new Set();
+        const visited = new Set();
+        function push(id) {
+            const value = id ? String(id) : '';
+            if (/^\d+$/.test(value) && !seen.has(value)) {
+                seen.add(value);
+                ids.push(value);
+            }
+        }
+        function inspect(raw) {
+            const target = extractTweetResult(raw);
+            if (!target || visited.has(target)) return;
+            visited.add(target);
+            push(target.legacy?.quoted_status_id_str);
+            push(parseTweetIdentifiers(target.quoted_status_permalink?.expanded)?.postId);
+            for (const entry of target.legacy?.entities?.urls || []) {
+                const expanded = entry?.expanded_url || '';
+                if (!/\/(video|photo)\//i.test(expanded)) continue;
+                push(parseTweetIdentifiers(expanded)?.postId);
+            }
+            const retweeted = target.legacy?.retweeted_status_result?.result || target.retweeted_status_result?.result;
+            if (retweeted) inspect(retweeted);
+        }
+        inspect(tweet);
+        return ids;
+    }
+
+    async function fetchTweetMedia(postId, options = {}) {
+        const { depth = 0, expectsVideo = false, visited = new Set() } = options;
+        const cached = state.graphCache.get(postId);
+        if (cached && (!expectsVideo || cached.some(item => item.typeLabel !== 'photo'))) return cached;
         if (state.graphRequests.has(postId)) return state.graphRequests.get(postId);
 
-        const variables = {
-            tweetId: postId,
-            withCommunity: false,
-            includePromotedContent: false,
-            withVoice: false
-        };
+        const request = (async () => {
+            visited.add(String(postId));
+            const variables = {
+                tweetId: postId,
+                withCommunity: false,
+                includePromotedContent: false,
+                withVoice: false
+            };
 
-        const url = encodeURI(
-            `https://${host}/i/api/graphql/${GRAPHQL.queryId}/${GRAPHQL.operationName}?variables=${JSON.stringify(variables)}&features=${JSON.stringify(GRAPHQL.features)}&fieldToggles=${JSON.stringify(GRAPHQL.fieldToggles)}`
-        );
+            const url = encodeURI(
+                `https://${host}/i/api/graphql/${GRAPHQL.queryId}/${GRAPHQL.operationName}?variables=${JSON.stringify(variables)}&features=${JSON.stringify(GRAPHQL.features)}&fieldToggles=${JSON.stringify(GRAPHQL.fieldToggles)}`
+            );
 
-        const request = gmFetch(url, {
-            method: 'GET',
-            headers: createApiHeaders(),
-            responseType: 'json'
-        }).then(async res => {
+            const res = await gmFetch(url, {
+                method: 'GET',
+                headers: createApiHeaders(),
+                responseType: 'json'
+            });
             if (!res.ok) throw new Error(`GraphQL request failed with status ${res.status}`);
             const payload = await res.json();
             const tweet = getTweetResultObject(payload);
-            if (payload?.errors?.length || !(tweet?.legacy || tweet?.extended_entities || tweet?.card)) {
+            const hasTweetData = Boolean(tweet?.legacy || tweet?.extended_entities || tweet?.card || tweet?.quoted_status_result);
+            let media = hasTweetData ? collectGraphMediaFromTweet(tweet) : [];
+            if (!hasTweetData || (payload?.errors?.length && !media.length)) {
                 throw new Error('GraphQL request failed: missing tweet data');
             }
-            return collectGraphMediaFromTweet(tweet);
-        });
+
+            const needsRelatedLookup = depth < 1 && (!media.length || (expectsVideo && !media.some(item => item.typeLabel !== 'photo')));
+            if (needsRelatedLookup) {
+                for (const relatedId of getRelatedTweetIds(tweet)) {
+                    if (visited.has(relatedId)) continue;
+                    try {
+                        const relatedMedia = await fetchTweetMedia(relatedId, { depth: depth + 1, expectsVideo, visited });
+                        if (relatedMedia.length) {
+                            media = dedupeMedia([...media, ...relatedMedia]);
+                            if (!expectsVideo || media.some(item => item.typeLabel !== 'photo')) break;
+                        }
+                    } catch (error) {
+                        console.debug(`${SCRIPT_ID}: related tweet ${relatedId} lookup failed`, error);
+                    }
+                }
+            }
+            return media;
+        })();
 
         state.graphRequests.set(postId, request);
         try {
@@ -1096,11 +1295,11 @@ SOFTWARE.
         };
     }
 
-    function collectGraphMediaFromTweet(tweet) {
+    function collectDirectGraphMedia(tweet) {
         if (!tweet) return [];
 
         const mediaItems = [];
-        const extEntities = tweet.extended_entities || tweet.legacy?.extended_entities;
+        const extEntities = tweet.extended_entities || tweet.legacy?.extended_entities || tweet.legacy?.entities;
 
         if (Array.isArray(extEntities?.media)) {
             extEntities.media.forEach(media => {
@@ -1163,6 +1362,20 @@ SOFTWARE.
         return dedupeMedia(mediaItems);
     }
 
+    function collectGraphMediaFromTweet(rawTweet, visited = new Set()) {
+        const tweet = extractTweetResult(rawTweet);
+        if (!tweet || visited.has(tweet)) return [];
+        visited.add(tweet);
+
+        const mediaItems = [...collectDirectGraphMedia(tweet)];
+        const retweeted = tweet.legacy?.retweeted_status_result?.result || tweet.retweeted_status_result?.result;
+        if (retweeted) mediaItems.push(...collectGraphMediaFromTweet(retweeted, visited));
+        const quoted = tweet.quoted_status_result?.result || tweet.legacy?.quoted_status_result?.result;
+        if (quoted) mediaItems.push(...collectGraphMediaFromTweet(quoted, visited));
+
+        return dedupeMedia(mediaItems);
+    }
+
     function collectGraphMedia(payload) {
         return collectGraphMediaFromTweet(getTweetResultObject(payload));
     }
@@ -1172,12 +1385,33 @@ SOFTWARE.
         const media = dom ? [...dom.images, ...dom.gifs] : [];
         const expectsVideo = dom?.hasVideoPlayer || dom?.videoPlaceholders.length > 0;
         if (!context?.postId || (!expectsVideo && media.length)) return dedupeMedia(media);
-        let graph;
+        let graph = [];
+        let primaryError = null;
         try {
-            graph = await fetchTweetMedia(context.postId);
+            graph = await fetchTweetMedia(context.postId, { expectsVideo });
         } catch (error) {
-            if (!media.length) throw error;
-            onPartial?.();
+            primaryError = error;
+        }
+
+        const needsQuoteFallback = !graph.length || (expectsVideo && !graph.some(item => item.typeLabel !== 'photo'));
+        if (needsQuoteFallback && article) {
+            for (const quoteId of collectQuotePostIds(article, context.postId)) {
+                try {
+                    const quotedGraph = await fetchTweetMedia(quoteId, { depth: 1, expectsVideo });
+                    if (quotedGraph.length) {
+                        graph = dedupeMedia([...graph, ...quotedGraph]);
+                        primaryError = null;
+                        if (!expectsVideo || graph.some(item => item.typeLabel !== 'photo')) break;
+                    }
+                } catch (error) {
+                    console.debug(`${SCRIPT_ID}: DOM quote tweet ${quoteId} lookup failed`, error);
+                }
+            }
+        }
+
+        if (primaryError) {
+            if (!media.length) throw primaryError;
+            onPartial?.(primaryError);
             return dedupeMedia(media);
         }
 
@@ -1338,11 +1572,12 @@ SOFTWARE.
         triggerDownload(new Blob([zipBuffer], { type: 'application/zip' }), archiveName);
     }
 
-    async function saveZipParts(items, archiveName, filenameFor, progress, onSaved, allowPartial = false) {
+    async function saveZipParts(items, archiveName, filenameFor, progress, onSaved, onItemError) {
         let files = [];
         let size = 0;
         let part = 1;
         let failures = 0;
+        let firstError;
         async function flush(split) {
             const suffix = split || part > 1 ? '-part-' + String(part).padStart(2, '0') : '';
             progress.update(getPackingMessage(files.length), 0);
@@ -1359,8 +1594,10 @@ SOFTWARE.
             try {
                 blob = await fetchMediaBlob(item.url);
             } catch (error) {
-                if (!allowPartial) throw error;
+                if (!onItemError) throw error;
                 failures++;
+                firstError ??= error;
+                onItemError(error);
                 console.warn(SCRIPT_ID, error);
                 continue;
             }
@@ -1369,7 +1606,7 @@ SOFTWARE.
             size += blob.size;
         }
         if (files.length) await flush(false);
-        if (failures === items.length) throw new Error(t('toast.downloadFailed'));
+        if (firstError && failures === items.length) throw firstError;
         return failures;
     }
 
@@ -1415,13 +1652,126 @@ SOFTWARE.
 
     function mountDialog(modal, dismiss) {
         modal.setAttribute('aria-labelledby', MODAL_ID + '-title');
+        modal.setAttribute('closedby', 'any');
         document.body.appendChild(modal);
+        let startedOutside = false;
+        modal.addEventListener('pointerdown', event => {
+            startedOutside = event.target === modal;
+        });
+        modal.addEventListener('click', event => {
+            if (event.target === modal && startedOutside) dismiss();
+            startedOutside = false;
+        });
         modal.addEventListener('cancel', event => {
             event.preventDefault();
             dismiss();
         });
         modal.addEventListener('xedl-dismiss', dismiss);
         modal.showModal();
+    }
+
+    function historySourcePath(entry) {
+        const user = /^[a-z0-9_]{1,15}$/i.test(entry.userId || '') ? entry.userId : '';
+        const post = entry.kind === 'failure' ? entry.sourcePostId : entry.postId;
+        if (entry.batch) return user ? `/${user}/media` : '';
+        if (!/^\d+$/.test(post)) return '';
+        return user ? `/${user}/status/${post}` : `/i/web/status/${post}`;
+    }
+
+    function renderHistoryRow(entry, formatter) {
+        const failed = entry.kind === 'failure';
+        const name = entry.userName?.trim() || (entry.userId ? `@${entry.userId}` : '');
+        const subject = entry.batch ? [t('activity.batch'), name].filter(Boolean).join(' / ') : name || t('activity.post');
+        const status = t(`activity.${failed ? 'failedStatus' : entry.complete === false ? 'partial' : 'complete'}`);
+        const time = new Date(entry.downloadedAt);
+        const timeText = Number.isFinite(time.valueOf()) ? formatter.format(time) : '';
+        const detail = failed ? [
+            `${t(`activity.${entry.stage}`)}: ${t(`activity.${entry.reason}`)}${entry.status ? ` (${entry.status})` : ''}`,
+            entry.failedCount > 1 ? `${entry.failedCount} ${t('activity.skipped')}` : ''
+        ].filter(Boolean).join(' / ') : entry.mediaCount ? `${entry.mediaCount} ${t('activity.files')}` : '';
+        const row = document.createElement('li');
+        row.className = 'xedl-history-row';
+        const path = historySourcePath(entry);
+        row.innerHTML = `
+            <span class="xedl-history-subject">${escapeHtml(subject)}</span>
+            <span class="xedl-history-state" ${failed ? 'data-failed' : ''}>${escapeHtml(status)}</span>
+            <p class="xedl-history-meta">${escapeHtml(timeText)}${timeText && detail ? ' / ' : ''}<span>${escapeHtml(detail)}</span></p>
+            ${path ? `<a class="xedl-history-link" href="${escapeHtml(path)}">${t(entry.batch ? 'activity.profile' : 'activity.original')}</a>` : ''}`;
+        return row;
+    }
+
+    async function openDownloadHistory(filter = 'all') {
+        ensureStyles();
+        closeSettings();
+        const modal = document.createElement('dialog');
+        modal.id = MODAL_ID;
+        modal.setAttribute('closedby', 'any');
+        modal.innerHTML = `
+            <div class="xedl-modal-card xedl-history-card">
+                <header class="xedl-history-head">
+                    <h2 id="${MODAL_ID}-title" tabindex="-1" autofocus>${t('activity.title')}</h2>
+                    <button type="button" class="xedl-history-control" data-close>${t('activity.close')}</button>
+                </header>
+                <div class="xedl-history-filters" role="group" aria-label="${t('activity.title')}">
+                    <button type="button" class="xedl-history-control" data-filter="all" aria-pressed="${filter === 'all'}">${t('activity.all')}</button>
+                    <button type="button" class="xedl-history-control" data-filter="failed" aria-pressed="${filter === 'failed'}">${t('activity.failed')}</button>
+                </div>
+                <p class="xedl-history-message" role="status">${t('activity.loading')}</p>
+                <ol class="xedl-history-list" hidden></ol>
+                <p class="xedl-history-note">${t('activity.summary')}</p>
+            </div>`;
+        const close = () => { modal.close(); modal.remove(); };
+        const message = modal.querySelector('.xedl-history-message');
+        const list = modal.querySelector('.xedl-history-list');
+        const buttons = Array.from(modal.querySelectorAll('[data-filter]'));
+        modal.querySelector('[data-close]').addEventListener('click', close);
+        mountDialog(modal, close);
+        modal.addEventListener('close', () => modal.remove());
+
+        if (!state.config.rememberHistory) {
+            message.textContent = t('activity.disabled');
+            buttons.forEach(button => { button.disabled = true; });
+            return;
+        }
+        let entries;
+        try {
+            entries = await readHistory();
+        } catch (error) {
+            console.warn(SCRIPT_ID, error);
+            message.textContent = t('activity.readFailed');
+            buttons.forEach(button => { button.disabled = true; });
+            return;
+        }
+        if (!modal.isConnected) return;
+        entries.sort((a, b) => String(b.downloadedAt || '').localeCompare(String(a.downloadedAt || '')));
+        const formatter = new Intl.DateTimeFormat(getLangCode(), { dateStyle: 'medium', timeStyle: 'short' });
+        function render() {
+            const shown = filter === 'failed' ? entries.filter(entry => entry.kind === 'failure') : entries;
+            const rows = document.createDocumentFragment();
+            for (const entry of shown) rows.appendChild(renderHistoryRow(entry, formatter));
+            list.replaceChildren(rows);
+            list.hidden = shown.length === 0;
+            message.hidden = !list.hidden;
+            if (list.hidden) message.textContent = t(filter === 'failed' ? 'activity.noFailures' : 'activity.empty');
+            buttons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.filter === filter)));
+        }
+        buttons.forEach(button => button.addEventListener('click', () => {
+            filter = button.dataset.filter;
+            render();
+        }));
+        render();
+    }
+
+    function addDownloadHistoryAction(toast, recording) {
+        if (state.config.rememberHistory) toast.action(t('activity.detailsLink'), async () => {
+            await recording;
+            toast.close();
+            openDownloadHistory('failed');
+        }, 'xedl-history-action');
+    }
+
+    function showDownloadFailure(error, recording) {
+        addDownloadHistoryAction(showToast(`${t('toast.downloadFailedReason')} ${getErrorMessage(error)}`, 6500), recording);
     }
 
     function openMediaPicker(context, items, options = {}) {
@@ -1552,10 +1902,6 @@ SOFTWARE.
 
             mountDialog(modal, () => closePicker(null));
 
-            modal.addEventListener('click', event => {
-                if (event.target === modal) closePicker(null);
-            });
-
             modal.querySelector(`#${MODAL_ID}-cancel`).addEventListener('click', () => closePicker(null));
             confirmButton.addEventListener('click', () => {
                 const selectedIndexes = Array.from(mediaContainer.querySelectorAll('input[type="checkbox"]:checked'))
@@ -1580,26 +1926,37 @@ SOFTWARE.
         return t(`button.${stateName}`);
     }
 
-    const BUTTON_PATHS = {
-        idle: 'M12 3.75v10.5m-4-4 4 4 4-4M5 15.5v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2',
-        loading: 'M12 4a8 8 0 1 1-7.4 5M12 7.5V12l3 2',
-        done: 'm5 12 4.5 4.5L19 7',
-        partial: 'M5 18h14m-12-7 3 3 6-6',
-        failed: 'M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16m0 4v4m0 3v.1'
+    const BUTTON_ICONS = {
+        idle: '<path class="xedl-dl-tray" d="M4.75 15.75v1.75a2 2 0 0 0 2 2h10.5a2 2 0 0 0 2-2v-1.75"/><g class="xedl-dl-arrow"><path d="M12 4.25v9.75"/><path d="m8.25 10.5 3.75 3.75 3.75-3.75"/></g>',
+        loading: '<circle cx="12" cy="12" r="8.25" opacity="0.22"/><circle class="xedl-spin-arc" cx="12" cy="12" r="8.25" pathLength="100" stroke-dasharray="30 70"/><g class="xedl-loading-arrow"><path d="M12 8.25v6.5"/><path d="m9.5 12.25 2.5 2.5 2.5-2.5"/></g>',
+        done: '<path class="xedl-check-path" pathLength="1" d="m5.5 12.5 4.25 4.25 8.75-9.25"/>',
+        partial: '<path d="M5 18.25h14"/><path class="xedl-check-path" pathLength="1" d="m6.75 11.25 3.25 3.25 7.25-7.25"/>',
+        failed: '<circle cx="12" cy="12" r="8.25"/><path d="M12 8.25v4.25"/><path d="M12 15.75h.01"/>'
     };
 
     function setButtonState(button, stateName, namespace = button.dataset.labelNamespace || 'button') {
-        if (button.dataset.visualState === stateName && button.lang === getLangCode()) return;
+        const previousState = button.dataset.visualState;
+        if (previousState === stateName && button.lang === getLangCode()) return;
         button.dataset.visualState = stateName;
         button.lang = getLangCode();
         button.classList.remove('xedl-state-partial', 'xedl-state-idle', 'xedl-state-loading', 'xedl-state-done', 'xedl-state-failed');
         button.classList.add(`xedl-state-${stateName}`);
 
+        if (previousState && previousState !== stateName) {
+            button.dataset.stateEnter = previousState === 'loading' ? stateName : 'swap';
+            window.clearTimeout(button._xedlStateTimer);
+            button._xedlStateTimer = window.setTimeout(() => {
+                delete button.dataset.stateEnter;
+            }, 460);
+        } else {
+            delete button.dataset.stateEnter;
+        }
+
         const iconWrap = button.querySelector('.xedl-icon');
         const label = button.querySelector('.xedl-label');
         if (!iconWrap) return;
 
-        iconWrap.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${BUTTON_PATHS[stateName]}"/></svg>`;
+        iconWrap.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${BUTTON_ICONS[stateName] || BUTTON_ICONS.idle}</svg>`;
         button.setAttribute('aria-busy', String(stateName === 'loading'));
         const text = getButtonStateText(namespace, stateName);
         if (label) label.textContent = text;
@@ -1628,12 +1985,13 @@ SOFTWARE.
         state.activePosts.add(context.postId);
         setButtonState(triggerButton, 'loading');
         let progressToast = showToast(t('toast.resolving'), 0);
+        let stage = 'resolve';
 
         try {
             let complete = true;
-            const media = await resolveMedia(context, article, () => {
+            const media = await resolveMedia(context, article, error => {
                 complete = false;
-                showToast(t('toast.graphFailed'));
+                addDownloadHistoryAction(showToast(t('toast.graphFailed'), 6500), markFailure(context, 'resolve', error));
             });
             if (!media.length) {
                 setButtonState(triggerButton, historyState(context.postId));
@@ -1655,6 +2013,7 @@ SOFTWARE.
                 progressToast = showToast(t('toast.downloading'), 0);
             }
 
+            stage = 'transfer';
             const filenameFor = item => buildFilename(context, item, media.indexOf(item), media.length);
             const record = items => markHistory(context, items, complete ? media : null);
             if (selectedItems.length > 1 && isMobile && state.config.zipOnMobile) {
@@ -1676,7 +2035,7 @@ SOFTWARE.
             console.error(`${SCRIPT_ID}: download failed`, error);
             setButtonState(triggerButton, 'failed');
             progressToast.close();
-            showToast(`${t('toast.downloadFailedReason')} ${getErrorMessage(error)}`);
+            showDownloadFailure(error, markFailure(context, stage, error));
             window.setTimeout(() => {
                 if (triggerButton.isConnected && triggerButton.dataset.visualState === 'failed') scheduleProcess();
             }, 2600);
@@ -1693,6 +2052,8 @@ SOFTWARE.
         setButtonState(triggerButton, 'loading', 'batchButton');
 
         let progressToast = showToast(getBatchCollectMessage(0), 0);
+        const batchContext = { userId: job.profile, batch: true };
+        let stage = 'collect';
 
         try {
             progressToast.action(getLangCode() === 'zh-CN' ? '结束采集并预览' : 'Finish and preview', () => { job.finish = true; });
@@ -1726,25 +2087,32 @@ SOFTWARE.
             }
 
             progressToast = showToast(getBatchPreparingMessage(), 0);
+            stage = 'transfer';
 
             const contextFor = item => ({
                 postId: item.sourcePostId, userId: item.sourceUserId,
                 userName: item.sourceUserName, postTime: item.sourcePostTime
             });
+            let firstError;
             const failedCount = await saveZipParts(pickedItems, buildBatchArchiveName(pickedItems),
                 (item, index) => buildFilename(contextFor(item), item, index, pickedItems.length),
                 progressToast, async saved => {
                     for (const item of saved) await markHistory(contextFor(item), [item]);
-                }, true);
+                }, error => { firstError ??= error; });
             progressToast.close();
             setButtonState(triggerButton, 'done', 'batchButton');
             processAll();
-            showToast(failedCount > 0 ? getBatchPartialFailedMessage(pickedItems.length - failedCount, failedCount) : getBatchDoneMessage());
+            if (failedCount > 0) {
+                const message = getBatchPartialFailedMessage(pickedItems.length - failedCount, failedCount);
+                addDownloadHistoryAction(showToast(message, 6500), markFailure(batchContext, stage, firstError, failedCount));
+            } else {
+                showToast(getBatchDoneMessage());
+            }
         } catch (error) {
             console.error(`${SCRIPT_ID}: batch download failed`, error);
             progressToast.close();
             setButtonState(triggerButton, 'failed', 'batchButton');
-            showToast(`${t('toast.downloadFailedReason')} ${getErrorMessage(error)}`);
+            showDownloadFailure(error, markFailure(batchContext, stage, error));
             window.setTimeout(() => {
                 if (triggerButton.isConnected) setButtonState(triggerButton, getBatchButtonVisualState(), 'batchButton');
             }, 2600);
@@ -1771,6 +2139,91 @@ SOFTWARE.
     function blockDefaultAndBubble(event) {
         event.preventDefault();
         stopEventBubble(event);
+    }
+
+    function bindDownloadMenu(button, settings = openSettings) {
+        button.setAttribute('aria-haspopup', 'menu');
+        button.setAttribute('aria-expanded', 'false');
+        button.addEventListener('contextmenu', event => {
+            blockDefaultAndBubble(event);
+            openDownloadMenu(button, settings, event);
+        }, true);
+        button.addEventListener('keydown', event => {
+            if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+            blockDefaultAndBubble(event);
+            openDownloadMenu(button, settings);
+        }, true);
+    }
+
+    function openDownloadMenu(button, settings, event) {
+        state.closeDownloadMenu?.();
+        const menu = document.createElement('div');
+        menu.id = `${SCRIPT_ID}-menu`;
+        menu.setAttribute('role', 'menu');
+        menu.setAttribute('aria-label', t('contextMenu.label'));
+        const hasPopover = typeof menu.showPopover === 'function';
+        if (hasPopover) menu.setAttribute('popover', 'auto');
+        const listeners = new AbortController();
+        const { signal } = listeners;
+        function close(restoreFocus = false) {
+            if (signal.aborted) return;
+            listeners.abort();
+            menu.remove();
+            button.setAttribute('aria-expanded', 'false');
+            state.closeDownloadMenu = null;
+            if (restoreFocus && button.isConnected) button.focus({ preventScroll: true });
+        }
+        for (const [label, icon, action] of [
+            ['history', '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>', () => openDownloadHistory()],
+            ['settings', '<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.25" fill="var(--xedl-pane)"/><circle cx="15" cy="17" r="2.25" fill="var(--xedl-pane)"/>', settings]
+        ]) {
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.tabIndex = -1;
+            item.setAttribute('role', 'menuitem');
+            item.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${icon}</svg>`;
+            item.append(t(`contextMenu.${label}`));
+            item.addEventListener('click', event => {
+                blockDefaultAndBubble(event);
+                close(true);
+                action();
+            });
+            menu.appendChild(item);
+        }
+        const items = Array.from(menu.children);
+        const anchor = button.getBoundingClientRect();
+        const x = event?.clientX || anchor.left;
+        const y = event?.clientY || anchor.bottom;
+        menu.style.left = '0px';
+        menu.style.top = '0px';
+        document.body.appendChild(menu);
+        if (hasPopover) {
+            menu.showPopover({ source: button });
+            menu.addEventListener('toggle', event => { if (event.newState === 'closed') close(); }, { signal });
+        } else {
+            document.addEventListener('pointerdown', event => { if (!menu.contains(event.target)) close(); }, { capture: true, signal });
+        }
+        menu.style.left = `${Math.max(8, Math.min(x, document.documentElement.clientWidth - menu.offsetWidth - 8))}px`;
+        menu.style.top = `${Math.max(8, Math.min(y, document.documentElement.clientHeight - menu.offsetHeight - 8))}px`;
+        button.setAttribute('aria-expanded', 'true');
+        state.closeDownloadMenu = close;
+        items[0].focus({ preventScroll: true });
+        menu.addEventListener('keydown', event => {
+            if (event.key === 'Escape') {
+                blockDefaultAndBubble(event);
+                close(true);
+            } else if (event.key === 'Tab') {
+                close(true);
+            } else if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
+                blockDefaultAndBubble(event);
+                const index = items.indexOf(document.activeElement);
+                const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+                    : (index + (event.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length;
+                items[next].focus({ preventScroll: true });
+            }
+        }, { signal });
+        window.addEventListener('resize', () => close(), { signal });
+        window.addEventListener('scroll', () => close(), { capture: true, signal });
     }
 
     async function warmupTweetMedia(article) {
@@ -1848,9 +2301,6 @@ SOFTWARE.
         updatePreview();
 
         bindTemplateEditor(templateInput, ['user-id', 'user-name'], updatePreview);
-        modal.addEventListener('click', event => {
-            if (event.target === modal) closeModal();
-        });
 
         modal.querySelector(`#${MODAL_ID}-restore`).addEventListener('click', () => {
             templateInput.value = DEFAULT_BATCH_ZIP_TEMPLATE;
@@ -1928,9 +2378,6 @@ SOFTWARE.
         updatePreview();
 
         bindTemplateEditor(templateInput, ['user-id', 'user-name', 'post-id', 'post-time', 'media-type', 'index', 'ext'], updatePreview);
-        modal.addEventListener('click', event => {
-            if (event.target === modal) closeModal();
-        });
 
         modal.querySelector(`#${MODAL_ID}-restore`).addEventListener('click', () => {
             templateInput.value = DEFAULT_FILENAME_TEMPLATE;
@@ -2005,10 +2452,7 @@ SOFTWARE.
             downloadTweetMedia(getTweetContext(article), article, button);
         }, true);
 
-        button.addEventListener('contextmenu', event => {
-            blockDefaultAndBubble(event);
-            openSettings();
-        }, true);
+        bindDownloadMenu(button);
     }
 
     function findActiveMediaArticle() {
@@ -2054,10 +2498,7 @@ SOFTWARE.
             downloadTweetMedia(context, activeArticle, button);
         }, true);
 
-        button.addEventListener('contextmenu', event => {
-            blockDefaultAndBubble(event);
-            openSettings();
-        }, true);
+        bindDownloadMenu(button);
     }
 
     function upsertBatchFloatingButton() {
@@ -2089,10 +2530,7 @@ SOFTWARE.
             downloadBatchMediaFromProfile(button);
         }, true);
 
-        button.addEventListener('contextmenu', event => {
-            blockDefaultAndBubble(event);
-            openBatchZipSettings();
-        }, true);
+        bindDownloadMenu(button, openBatchZipSettings);
     }
 
     function processAll(articles = document.querySelectorAll('article')) {
@@ -2133,6 +2571,7 @@ SOFTWARE.
 
     function registerMenuCommands() {
         if (typeof GM_registerMenuCommand !== 'function') return;
+        GM_registerMenuCommand(t('menu.openHistory'), () => openDownloadHistory());
         GM_registerMenuCommand(t('menu.openSettings'), openSettings);
         GM_registerMenuCommand(t('menu.clearHistory'), clearHistory);
     }
