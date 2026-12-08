@@ -7,7 +7,7 @@
 // @description:en Save X/Twitter photos, videos and GIFs, resume individual items, and export profile photos as ZIP archives.
 // @description:zh-CN 保存 X/Twitter 帖子的图片、视频和 GIF，按项续下，将个人主页图片批量打包为 ZIP，支持自定义文件名。
 // @description:zh-TW 儲存 X/Twitter 貼文的圖片、影片與 GIF，接續下載尚未儲存的項目，將個人頁面圖片打包為 ZIP，並自訂檔名。
-// @version      1.3.0
+// @version      1.3.1
 // @author       Fishknowsss
 // @namespace    https://greasyfork.org/users/1441951
 // @homepageURL  https://github.com/fishknowsss/x-easy-media-downloader
@@ -71,6 +71,7 @@ SOFTWARE.
     const BATCH_SCROLL_IDLE_LIMIT = 5;
     const BATCH_SCROLL_DELAY = 2000;
     const ZIP_PART_BYTES = 64 * 1024 * 1024;
+    const MEDIA_IDLE_TIMEOUT_MS = 120000;
 
     const GRAPHQL = {
         queryId: 'zAz9764BcLZOJ0JU2wrd1A',
@@ -441,15 +442,45 @@ SOFTWARE.
 
     function gmFetch(url, options = {}) {
         return new Promise((resolve, reject) => {
-            GM_xmlhttpRequest({
+            let request;
+            let idleTimer;
+            let loaded = 0;
+            let finished = false;
+            function finish(settle, value) {
+                if (finished) return;
+                finished = true;
+                clearTimeout(idleTimer);
+                settle(value);
+            }
+            function fail(message, cause) {
+                const error = new Error(message, { cause });
+                if (options.idleTimeout && !loaded && cause?.status === 408) {
+                    error.code = 'MEDIA_START_TIMEOUT';
+                }
+                finish(reject, error);
+            }
+            function resetIdleTimer() {
+                clearTimeout(idleTimer);
+                idleTimer = setTimeout(() => {
+                    fail('Request timeout');
+                    request.abort();
+                }, options.idleTimeout);
+            }
+
+            request = GM_xmlhttpRequest({
                 url,
                 method: options.method || 'GET',
                 headers: options.headers || {},
                 data: options.body,
                 responseType: options.responseType,
-                timeout: options.timeout || 30000,
+                ...(options.idleTimeout ? {} : { timeout: options.timeout || 30000 }),
+                onprogress: options.idleTimeout ? event => {
+                    if (finished || !(event.loaded > loaded)) return;
+                    loaded = event.loaded;
+                    resetIdleTimer();
+                } : undefined,
                 onload: response => {
-                    resolve({
+                    finish(resolve, {
                         ok: response.status >= 200 && response.status < 300,
                         status: response.status,
                         response,
@@ -465,10 +496,11 @@ SOFTWARE.
                         }
                     });
                 },
-                onerror: reject,
-                ontimeout: reject,
-                onabort: reject
+                onerror: error => fail(error?.status === 408 ? 'Request timeout' : (error?.message || 'Network request failed'), error),
+                ontimeout: error => fail('Request timeout', error),
+                onabort: error => fail('Request aborted', error)
             });
+            if (options.idleTimeout && !finished) resetIdleTimer();
         });
     }
 
@@ -1262,13 +1294,19 @@ SOFTWARE.
     }
 
     async function fetchMediaBlob(url) {
-        const response = await gmFetch(url, {
+        const options = {
             method: 'GET',
             responseType: 'blob',
+            idleTimeout: MEDIA_IDLE_TIMEOUT_MS,
             headers: {
                 Referer: `${location.origin}/`,
                 Origin: location.origin
             }
+        };
+        const response = await gmFetch(url, options).catch(async error => {
+            if (error?.code !== 'MEDIA_START_TIMEOUT') throw error;
+            await sleep(500);
+            return gmFetch(url, options);
         });
         if (!response.ok) throw new Error(`Media request failed with status ${response.status}`);
         return response.blob();
@@ -1336,13 +1374,16 @@ SOFTWARE.
     }
 
     function getErrorMessage(error) {
-        const message = String(error?.message || error || '').trim();
+        const detail = typeof error === 'string' ? error : error?.message;
+        const message = typeof detail === 'string' && detail !== '[object Object]' ? detail.trim() : '';
         if (!message) return getLangCode() === 'zh-CN' ? '未知错误' : 'Unknown error';
         if (/GraphQL request failed/i.test(message)) return getLangCode() === 'zh-CN' ? '推文接口解析失败' : 'Tweet API resolution failed';
         if (/Media request failed with status 401/i.test(message)) return getLangCode() === 'zh-CN' ? '媒体请求被拒绝（401）' : 'Media request denied (401)';
         if (/Media request failed with status 403/i.test(message)) return getLangCode() === 'zh-CN' ? '媒体请求被拒绝（403）' : 'Media request denied (403)';
         if (/Media request failed with status 404/i.test(message)) return getLangCode() === 'zh-CN' ? '媒体资源不存在（404）' : 'Media not found (404)';
         if (/timeout/i.test(message)) return getLangCode() === 'zh-CN' ? '请求超时' : 'Request timed out';
+        if (message === 'Network request failed') return getLangCode() === 'zh-CN' ? '网络请求失败' : message;
+        if (message === 'Request aborted') return getLangCode() === 'zh-CN' ? '请求已中断' : message;
         return message;
     }
 

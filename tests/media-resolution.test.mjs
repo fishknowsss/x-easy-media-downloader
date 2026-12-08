@@ -11,7 +11,7 @@ function harness(gmRequest = () => { throw new Error('Unexpected request'); }, g
     const startup = '    init().catch(error => {';
     assert.equal(source.split(startup).length, 2, 'Expected one bootstrap seam');
     const context = {
-        URL, Blob,
+        URL, Blob, setTimeout, clearTimeout,
         navigator: { userAgent: 'test', language: 'en' },
         location: { hostname: 'x.com', pathname: '/test/status/123', href: 'https://x.com/test/status/123' },
         localStorage: { getItem: () => null },
@@ -20,7 +20,7 @@ function harness(gmRequest = () => { throw new Error('Unexpected request'); }, g
         GM_xmlhttpRequest: gmRequest, ...globals,
     };
     vm.runInNewContext(source.replace(startup,
-        `    globalThis.core = { collectDomMedia, collectGraphMedia, pickBestVideoVariant, resolveMedia, collectVisibleBatchMediaItems, collectBatchMediaItemsDuringScroll, historyState, buildFilename, saveZipParts, state };\n    return;\n${startup}`), context);
+        `    globalThis.core = { collectDomMedia, collectGraphMedia, pickBestVideoVariant, resolveMedia, collectVisibleBatchMediaItems, collectBatchMediaItemsDuringScroll, historyState, buildFilename, fetchMediaBlob, getErrorMessage, saveZipParts, state };\n    return;\n${startup}`), context);
     return context.core;
 }
 
@@ -163,6 +163,63 @@ test('legacy post history remains readable alongside partial media history', () 
     assert.equal(core.historyState('123'), 'done');
     core.state.historyCache.set('123', { mediaKeys: ['photo:A'], complete: false });
     assert.equal(core.historyState('123'), 'partial');
+});
+
+test('a media transfer making progress can finish beyond the old 30-second deadline', async ({ mock }) => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    const media = new Blob(['video']);
+    const core = harness(o => {
+        let finished = false;
+        // This Tampermonkey version times out immediately for an explicit zero.
+        if ('timeout' in o) setTimeout(() => { finished = true; o.ontimeout({}); }, o.timeout);
+        setTimeout(() => { if (!finished) o.onprogress?.({ loaded: 4 }); }, 24000);
+        setTimeout(() => { if (!finished) o.onload({ status: 200, response: media }); }, 45000);
+    });
+    const result = core.fetchMediaBlob('https://video.twimg.com/test.mp4');
+    mock.timers.tick(45000);
+    assert.equal(await result, media);
+});
+
+test('a stalled media transfer aborts once and reports a timeout instead of an object', async ({ mock }) => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    let aborts = 0;
+    let request;
+    const core = harness(o => {
+        request = o;
+        if (o.timeout) setTimeout(() => o.ontimeout({}), o.timeout);
+        return { abort() { aborts++; o.onabort({}); } };
+    });
+    const result = core.fetchMediaBlob('https://video.twimg.com/test.mp4').catch(core.getErrorMessage);
+    mock.timers.tick(40000);
+    request.onprogress?.({ loaded: 1 });
+    mock.timers.tick(80000);
+    assert.equal(aborts, 0);
+    request.onprogress?.({ loaded: 1 });
+    mock.timers.tick(40000);
+    assert.equal(await result, 'Request timed out');
+    assert.equal(aborts, 1);
+});
+
+test('Tampermonkey can report a transport timeout through onerror as HTTP 408', async () => {
+    let requests = 0;
+    const core = harness(o => {
+        requests++;
+        o.onerror({ status: 408, statusText: 'Failed to fetch' });
+    });
+    const result = core.fetchMediaBlob('https://video.twimg.com/test.mp4').catch(core.getErrorMessage);
+    assert.equal(await result, 'Request timed out');
+    assert.equal(requests, 2, 'Retry once, then report the timeout');
+});
+
+test('one retry can recover when Tampermonkey times out before receiving media bytes', async () => {
+    let requests = 0;
+    const media = new Blob(['video']);
+    const core = harness(o => {
+        if (++requests === 1) o.onerror({ status: 408, statusText: 'Failed to fetch' });
+        else o.onload({ status: 200, response: media });
+    });
+    assert.equal(await core.fetchMediaBlob('https://video.twimg.com/test.mp4'), media);
+    assert.equal(requests, 2);
 });
 
 test('ZIP limit splits only between files and records only handed-off parts', async () => {
