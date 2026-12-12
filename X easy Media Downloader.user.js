@@ -7,7 +7,7 @@
 // @description:en Save X/Twitter photos, videos and GIFs, resume individual items, and export profile photos as ZIP archives.
 // @description:zh-CN 保存 X/Twitter 帖子的图片、视频和 GIF，按项续下，将个人主页图片批量打包为 ZIP，支持自定义文件名。
 // @description:zh-TW 儲存 X/Twitter 貼文的圖片、影片與 GIF，接續下載尚未儲存的項目，將個人頁面圖片打包為 ZIP，並自訂檔名。
-// @version      1.3.2
+// @version      1.4.0
 // @author       Fishknowsss
 // @namespace    https://greasyfork.org/users/1441951
 // @homepageURL  https://github.com/fishknowsss/x-easy-media-downloader
@@ -71,6 +71,7 @@ SOFTWARE.
     const BATCH_SCROLL_IDLE_LIMIT = 5;
     const BATCH_SCROLL_DELAY = 2000;
     const ZIP_PART_BYTES = 64 * 1024 * 1024;
+    const PARALLEL_PHOTOS = 3;
     const MEDIA_IDLE_TIMEOUT_MS = 120000;
 
     const GRAPHQL = {
@@ -144,6 +145,8 @@ SOFTWARE.
                 post: '帖子媒体', batch: '批量下载', detailsLink: '查看失败记录',
                 files: '个文件', skipped: '个文件失败', resolve: '解析媒体', transfer: '获取文件', collect: '采集媒体',
                 timeout: '请求超时', network: '网络请求失败', aborted: '请求已中断', missing: '未能解析全部媒体', other: '操作失败',
+                search: '搜索昵称、账号或帖子 ID', noMatches: '没有匹配的记录', more: '显示更多',
+                invalid: '服务器未返回有效的媒体文件', pack: '打包 ZIP',
                 summary: '记录保存在当前浏览器。文件是否已保存，请查看浏览器的下载内容。'
             },
             modal: {
@@ -163,6 +166,7 @@ SOFTWARE.
                 mediaTitle: '媒体列表',
                 cancel: '取消',
                 confirm: '开始下载',
+                zip: '打包为 ZIP', selectAll: '全选', clearAll: '清空选择', unsaved: '只选未下载',
                 selectNone: '至少选择一个媒体文件',
                 singleVideo: '视频',
                 singleGif: 'GIF',
@@ -172,7 +176,9 @@ SOFTWARE.
                 noMedia: '当前推文没有可下载媒体',
                 resolving: '正在解析媒体资源…',
                 downloading: '开始下载',
-                downloadDone: '下载完成',
+                downloadDone: '文件已交给浏览器',
+                cancelled: '已取消下载', retry: '重试失败项', resume: '下载剩余项',
+                busy: '该下载任务正在进行中', rateLimit: '请求过于频繁，请稍后重试（429）',
                 downloadFailed: '下载失败，请稍后重试',
                 downloadFailedReason: '下载失败：',
                 settingsSaved: '设置已保存',
@@ -199,6 +205,8 @@ SOFTWARE.
                 post: 'Post media', batch: 'Batch download', detailsLink: 'View failure history',
                 files: 'files', skipped: 'files failed', resolve: 'Resolve media', transfer: 'Fetch files', collect: 'Collect media',
                 timeout: 'Request timed out', network: 'Network request failed', aborted: 'Request aborted', missing: 'Could not resolve all media', other: 'Operation failed',
+                search: 'Search by name, handle or post ID', noMatches: 'No matching downloads', more: 'Show more',
+                invalid: 'The server did not return a valid media file', pack: 'Create ZIP',
                 summary: 'History stays in this browser. Check your browser downloads to see whether files were saved.'
             },
             modal: {
@@ -218,6 +226,7 @@ SOFTWARE.
                 mediaTitle: 'Media',
                 cancel: 'Cancel',
                 confirm: 'Download',
+                zip: 'Save as ZIP', selectAll: 'Select all', clearAll: 'Clear selection', unsaved: 'Select unsaved',
                 selectNone: 'Select at least one media item',
                 singleVideo: 'Video',
                 singleGif: 'GIF',
@@ -227,7 +236,9 @@ SOFTWARE.
                 noMedia: 'No downloadable media found for this tweet',
                 resolving: 'Resolving media…',
                 downloading: 'Starting download',
-                downloadDone: 'Download complete',
+                downloadDone: 'Sent to browser',
+                cancelled: 'Download canceled', retry: 'Retry failed', resume: 'Download remaining',
+                busy: 'This download is already in progress', rateLimit: 'Too many requests. Try again later (429).',
                 downloadFailed: 'Download failed. Try again later.',
                 downloadFailedReason: 'Download failed:',
                 settingsSaved: 'Settings saved',
@@ -281,6 +292,7 @@ SOFTWARE.
             return {
                 idle: '批量下载',
                 loading: '批量处理中',
+                partial: '已提交部分文件',
                 done: '批量已完成',
                 failed: '批量失败'
             }[stateName] || '批量下载';
@@ -288,6 +300,7 @@ SOFTWARE.
         return {
             idle: 'Batch download',
             loading: 'Batch downloading',
+            partial: 'Some files sent',
             done: 'Batch ready',
             failed: 'Batch failed'
         }[stateName] || 'Batch download';
@@ -300,18 +313,14 @@ SOFTWARE.
                 title: '选择批量下载内容',
                 mediaTitle: '已采集媒体',
                 cancel: '取消',
-                confirm: '下载 ZIP',
-                selectAll: '全选',
-                clearAll: '清空选择'
+                confirm: '下载 ZIP'
             }[key] || '';
         }
         return {
             title: 'Choose media to archive',
             mediaTitle: 'Collected media',
             cancel: 'Cancel',
-            confirm: 'Download ZIP',
-            selectAll: 'Select all',
-            clearAll: 'Clear selection'
+            confirm: 'Download ZIP'
         }[key] || '';
     }
 
@@ -319,18 +328,6 @@ SOFTWARE.
         return getLangCode() === 'zh-CN'
             ? `已采集图片：${tweetCount}`
             : `Images collected: ${tweetCount}`;
-    }
-
-    function getBatchResolveMessage(current, total, mediaCount) {
-        return getLangCode() === 'zh-CN'
-            ? `正在解析媒体：${current}/${total} 条推文，${mediaCount} 个媒体`
-            : `Resolving media: ${current}/${total} tweets, ${mediaCount} media items`;
-    }
-
-    function getBatchPackingMessage(fileCount) {
-        return getLangCode() === 'zh-CN'
-            ? `正在打包 ZIP（${fileCount} 个文件）`
-            : `Packing ZIP (${fileCount} files)`;
     }
 
     function getBatchPickerStatsText(tweetCount, mediaCount) {
@@ -343,24 +340,6 @@ SOFTWARE.
         return getLangCode() === 'zh-CN'
             ? '当前媒体页没有可下载媒体'
             : 'No downloadable media found on this media page';
-    }
-
-    function getBatchPreparingMessage() {
-        return getLangCode() === 'zh-CN'
-            ? '正在准备批量下载'
-            : 'Preparing batch download';
-    }
-
-    function getBatchDoneMessage() {
-        return getLangCode() === 'zh-CN'
-            ? '批量 ZIP 下载完成'
-            : 'Batch ZIP download complete';
-    }
-
-    function getBatchPartialFailedMessage(successCount, failedCount) {
-        return getLangCode() === 'zh-CN'
-            ? `已下载 ${successCount} 个媒体，失败 ${failedCount} 个`
-            : `Downloaded ${successCount} media items, ${failedCount} failed`;
     }
 
     function getBatchZipModalText(key) {
@@ -409,7 +388,7 @@ SOFTWARE.
             body = `X_${sanitizeFilenamePart(sample.userId || 'profile')}`;
         }
 
-        return `${body}.zip`;
+        return `${body.replace(/\.zip$/i, '') || 'X'}.zip`;
     }
 
     function loadConfig() {
@@ -451,8 +430,20 @@ SOFTWARE.
             .replace(/'/g, '&#39;');
     }
 
-    function sleep(ms) {
-        return new Promise(resolve => setTimeout(resolve, ms));
+    function sleep(ms, signal) {
+        return new Promise(resolve => {
+            if (signal?.aborted) return resolve();
+            const timer = setTimeout(finish, ms);
+            function finish() {
+                signal?.removeEventListener('abort', cancel);
+                resolve();
+            }
+            function cancel() {
+                clearTimeout(timer);
+                finish();
+            }
+            signal?.addEventListener('abort', cancel, { once: true });
+        });
     }
 
     function getCookie(name) {
@@ -470,6 +461,8 @@ SOFTWARE.
 
     function gmFetch(url, options = {}) {
         return new Promise((resolve, reject) => {
+            const { signal } = options;
+            signal?.throwIfAborted();
             let request;
             let idleTimer;
             let loaded = 0;
@@ -478,7 +471,12 @@ SOFTWARE.
                 if (finished) return;
                 finished = true;
                 clearTimeout(idleTimer);
+                signal?.removeEventListener('abort', abort);
                 settle(value);
+            }
+            function abort() {
+                finish(reject, signal.reason);
+                request?.abort?.();
             }
             function fail(message, cause) {
                 const error = new Error(message, { cause });
@@ -491,7 +489,7 @@ SOFTWARE.
                 clearTimeout(idleTimer);
                 idleTimer = setTimeout(() => {
                     fail('Request timeout');
-                    request.abort();
+                    request?.abort?.();
                 }, options.idleTimeout);
             }
 
@@ -506,17 +504,20 @@ SOFTWARE.
                     if (finished || !(event.loaded > loaded)) return;
                     loaded = event.loaded;
                     resetIdleTimer();
+                    options.onProgress?.(loaded, event.total);
                 } : undefined,
                 onload: response => {
                     finish(resolve, {
                         ok: response.status >= 200 && response.status < 300,
                         status: response.status,
                         response,
+                        responseHeaders: response.responseHeaders || '',
                         async json() {
                             return response.response;
                         },
                         async blob() {
-                            return response.response instanceof Blob ? response.response : new Blob([response.response]);
+                            const body = response.response;
+                            return body instanceof Blob ? body : new Blob(body == null ? [] : [body], { type: body?.type || '' });
                         },
                         async text() {
                             if (typeof response.response === 'string') return response.response;
@@ -528,7 +529,10 @@ SOFTWARE.
                 ontimeout: error => fail('Request timeout', error),
                 onabort: error => fail('Request aborted', error)
             });
-            if (options.idleTimeout && !finished) resetIdleTimer();
+            if (!finished) {
+                signal?.addEventListener('abort', abort, { once: true });
+                if (options.idleTimeout) resetIdleTimer();
+            }
         });
     }
 
@@ -616,13 +620,19 @@ SOFTWARE.
             .xedl-floating-button { min-width: 44px; height: 44px; padding: 0 15px; border-radius: 999px;
                 background-color: var(--xedl-pane); box-shadow: inset 0 1px 0 var(--xedl-rim), 0 2px 6px var(--xedl-shadow); }
             .xedl-floating-button span { font-size: 13px; font-weight: 600; }
-            #${TOAST_CONTAINER_ID} { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 2147483646; pointer-events: none; }
-            .xedl-toast { min-width: 220px; max-width: 360px; background: rgba(15, 20, 25, 0.86); color: #fff; border: 1px solid rgb(255 255 255 / 14%); border-radius: 16px; padding: 12px 14px; box-shadow: inset 0 1px 0 rgb(255 255 255 / 14%), 0 12px 30px rgba(0, 0, 0, 0.24); font-size: 13px; line-height: 1.45; opacity: 0; transform: translateY(8px); transition: opacity 180ms var(--xedl-ease-out), transform 180ms var(--xedl-ease-out); }
-            .xedl-toast-action { display: block; pointer-events: auto; font: inherit; margin-top: 8px; cursor: pointer; }
-            .xedl-toast-action.xedl-history-action { min-height: 28px; padding: 3px 9px; border-radius: 8px;
-                border: 1px solid rgb(255 255 255 / 28%); color: inherit; background: rgb(255 255 255 / 6%); transition: background-color 140ms ease; }
-            .xedl-history-action:hover { background: rgb(255 255 255 / 16%); }
-            .xedl-history-action:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+            #${TOAST_CONTAINER_ID} { position: fixed; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; z-index: 2147483646; pointer-events: none; }
+            .xedl-toast { box-sizing: border-box; width: fit-content; max-width: min(360px, 100vw - 32px); background: rgba(15, 20, 25, 0.92); color: #fff; border: 1px solid rgb(255 255 255 / 14%); border-radius: 16px; padding: 12px 14px; box-shadow: inset 0 1px 0 rgb(255 255 255 / 14%), 0 12px 30px rgba(0, 0, 0, 0.24); font: 14px/1.45 system-ui, sans-serif; overflow-wrap: anywhere; opacity: 0; transform: translateY(8px); transition: opacity 180ms var(--xedl-ease-out), transform 180ms var(--xedl-ease-out); }
+            .xedl-toast-action { display: inline-block; pointer-events: auto; font: inherit; font-weight: 600; margin: 10px 6px 0 0; cursor: pointer;
+                min-height: 32px; padding: 4px 10px; border-radius: 9px; border: 1px solid rgb(255 255 255 / 28%); color: inherit; background: rgb(255 255 255 / 6%); }
+            .xedl-toast-action:hover { background: rgb(255 255 255 / 16%); }
+            .xedl-toast-action:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+            .xedl-toast > span { display: block; }
+            .xedl-toast.xedl-transfer { width: min(336px, 100vw - 32px); display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 4px 12px; font-variant-numeric: tabular-nums; }
+            .xedl-transfer > span { font-weight: 600; }
+            .xedl-transfer .xedl-toast-action { margin: 0; grid-area: 1 / 2 / 3; }
+            .xedl-transfer small { font-size: 12px; color: #d4dfe6; }
+            .xedl-transfer progress { grid-column: 1 / -1; width: 100%; height: 6px; margin-top: 6px; accent-color: #63c1ff; color-scheme: dark; }
+            @media (pointer: coarse) { .xedl-toast-action { min-height: 40px; } }
             .xedl-toast.xedl-visible { opacity: 1; transform: translateY(0); }
             #${MODAL_ID} { position: fixed; inset: 0; z-index: 2147483645; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; box-sizing: border-box; background: transparent; padding: 20px; overflow-y: auto; }
             #${MODAL_ID}[open] { display: flex; align-items: flex-start; justify-content: center; }
@@ -638,7 +648,12 @@ SOFTWARE.
             }
             @keyframes xedl-modal-in { from { opacity: 0; transform: scale(0.97) translateY(6px); } to { opacity: 1; transform: scale(1) translateY(0); } }
             .xedl-modal-card.xedl-modal-card-wide { width: min(1100px, 100%); display: flex; flex-direction: column; overflow: hidden; }
-            .xedl-history-card { width: min(640px, 100%); }
+            .xedl-history-card { width: min(640px, 100%); display: flex; flex-flow: column; }
+            .xedl-history-list { overflow-y: auto; overscroll-behavior: contain; }
+            .xedl-history-search { box-sizing: border-box; min-width: 0; flex: 1; margin-inline-start: 8px; padding: 7px 10px; border: 1px solid var(--xedl-border); border-radius: 10px; color: inherit; background: var(--xedl-field); font: 14px/1.4 system-ui, sans-serif; }
+            .xedl-history-search::placeholder { color: var(--xedl-muted); }
+            .xedl-history-search:focus { outline: 2px solid var(--xedl-focus); outline-offset: -2px; }
+            .xedl-history-more { margin: 8px auto 0; color: var(--xedl-focus); }
             .xedl-history-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
             .xedl-history-card .xedl-history-head h2 { margin: 0; }
             .xedl-history-filters { display: flex; align-items: center; justify-content: flex-start; gap: 5px; margin: 0 0 12px; }
@@ -680,7 +695,7 @@ SOFTWARE.
             .xedl-preview span { min-width: 0; color: var(--xedl-ink); font-family: ui-monospace, monospace; }
             .xedl-modal-card h2[tabindex="-1"]:focus { outline: none; }
             .xedl-field textarea:focus { outline: 2px solid var(--xedl-focus); outline-offset: -2px; }
-            .xedl-field button:focus-visible, .xedl-check input:focus-visible, .xedl-btn:focus-visible { outline: 2px solid var(--xedl-focus); outline-offset: 2px; }
+            .xedl-field button:focus-visible, .xedl-check input:focus-visible, .xedl-btn:focus-visible { outline: 2px solid var(--xedl-focus); outline-offset: -2px; }
             .xedl-modal-card input[type="checkbox"] { accent-color: var(--xedl-focus); }
             .xedl-check-row { display: grid; border-block: 1px solid var(--xedl-border); padding-block: 5px; }
             .xedl-check { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 1px; cursor: pointer; }
@@ -693,22 +708,27 @@ SOFTWARE.
                .xedl-check input { appearance: auto; width: 18px; height: 18px; }
                 .xedl-check input::before { display: none; }
             }
-            .xedl-media-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
-            .xedl-modal-card.xedl-modal-card-wide .xedl-field { flex: 1 1 auto; min-height: 0; margin-bottom: 0; }
-            .xedl-modal-card.xedl-modal-card-wide .xedl-media-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); overflow-y: auto; padding-right: 6px; min-height: 0; max-height: calc(100vh - 260px); }
+            .xedl-picker { display: flex; flex-direction: column; }
+            .xedl-picker h2 { margin-bottom: 6px; }
+            .xedl-picker .xedl-hint { font-size: 14px; }
+            .xedl-picker .xedl-actions { margin-top: 16px; justify-content: flex-end; }
+            .xedl-picker .xedl-check { margin-inline-end: auto; flex-direction: row; }
+            .xedl-picker .xedl-tools { display: flex; gap: 4px; flex-wrap: wrap; margin: 8px 0 0 -8px; }
+            .xedl-tools .xedl-btn { padding: 7px 8px; border-radius: 9px; color: var(--xedl-focus); }
+            .xedl-media-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+            .xedl-modal-card-wide .xedl-media-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); }
             .xedl-media-card { position: relative; border: 1px solid rgba(83, 100, 113, 0.24); border-radius: 18px; overflow: hidden; background: rgba(0, 0, 0, 0.03); min-height: 160px; }
-            .xedl-media-card label { display: block; cursor: pointer; height: 100%; }
+            .xedl-media-card label { display: block; cursor: pointer; height: 100%; user-select: none; -webkit-user-select: none; }
             .xedl-media-card input { position: absolute; top: 12px; left: 12px; width: 18px; height: 18px; margin: 0; z-index: 2; }
             .xedl-media-thumb { position: absolute; inset: 0; }
             .xedl-media-thumb img { width: 100%; height: 100%; object-fit: cover; }
-            .xedl-media-thumb::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(15,20,25,0.06) 0%, rgba(15,20,25,0.55) 100%); }
+            .xedl-media-thumb::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 30%, rgba(10,15,20,0.86) 100%); }
             .xedl-media-meta { position: absolute; left: 0; right: 0; bottom: 0; display: grid; gap: 4px; padding: 14px 14px 12px; color: #fff; z-index: 1; }
             .xedl-media-title { font-size: 13px; font-weight: 700; }
             .xedl-media-desc { font-size: 12px; line-height: 1.4; opacity: 0.92; }
             .xedl-media-chip { position: absolute; top: 10px; right: 10px; z-index: 2; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 5px 8px; background: rgba(15, 20, 25, 0.75); color: #fff; }
             .xedl-media-card.xedl-no-preview { min-height: 120px; }
-            .xedl-media-card.xedl-no-preview .xedl-media-thumb { background: linear-gradient(135deg, rgba(29,155,240,0.16), rgba(15,20,25,0.14)); }
-            .xedl-media-card.xedl-no-preview .xedl-media-thumb::after { background: linear-gradient(180deg, rgba(15,20,25,0.08) 0%, rgba(15,20,25,0.38) 100%); }
+            .xedl-media-card.xedl-no-preview .xedl-media-thumb { background: #354552; }
             .xedl-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 20px; }
             .xedl-modal-card.xedl-modal-card-wide .xedl-actions { margin-top: 16px; flex: 0 0 auto; }
             .xedl-actions-group { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -718,15 +738,25 @@ SOFTWARE.
             .xedl-btn-primary { background: linear-gradient(165deg, var(--xedl-glint), transparent 36%), var(--xedl-action); color: var(--xedl-on-action); box-shadow: 0 1px 2px var(--xedl-shadow); }
             .xedl-btn-secondary { background: transparent; border-color: var(--xedl-border); color: inherit; }
             .xedl-btn-ghost { background: transparent; color: var(--xedl-muted); }
-            .xedl-media-card:has(:focus-visible) { outline: 2px solid var(--xedl-focus); outline-offset: -3px; }
-            .xedl-media-card:has(input:not(:checked)) .xedl-media-thumb { opacity: .55; }
+            .xedl-media-card:has(:focus-visible) { outline: 3px solid var(--xedl-focus); outline-offset: -3px; }
+            .xedl-media-card:has(input:not(:checked)) .xedl-media-thumb img { opacity: .52; }
+            @media (max-height: 500px) { .xedl-modal-card.xedl-picker { display: block; overflow-y: auto; } }
             @media (max-width: 600px) {
                 .xedl-modal-card { padding: 18px; border-radius: 20px; }
+                .xedl-history-filters { flex-wrap: wrap; }
+                .xedl-history-search { order: 1; flex-basis: 100%; margin: 4px 0 0; font-size: 16px; }
+                .xedl-picker .xedl-media-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+                .xedl-picker .xedl-media-card { min-height: 134px; border-radius: 14px; }
+                .xedl-media-meta { padding: 9px; }
+                .xedl-media-chip { top: 40px; left: 9px; right: auto; padding: 3px 6px; }
+                .xedl-picker .xedl-actions-group { justify-content: flex-end; }
+                .xedl-picker .xedl-btn { padding-inline: 10px; }
+                .xedl-picker .xedl-tools .xedl-btn { padding-inline: 7px; }
                 .xedl-batch-floating-wrap { left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); }
             }
             @media (prefers-reduced-motion: reduce) {
                 .xedl-button, .xedl-floating-button, .xedl-btn, .xedl-toast, .xedl-dl-arrow { transition: none; }
-                .xedl-loading-arrow, [data-state-enter="done"], [data-state-enter="partial"], [data-state-enter="failed"], [data-state-enter="done"]::after { animation: none; }
+                .xedl-spin-arc, .xedl-loading-arrow, [data-state-enter="done"], [data-state-enter="partial"], [data-state-enter="failed"], [data-state-enter="done"]::after { animation: none; }
                 .xedl-modal-card, #${SCRIPT_ID}-menu, [data-state-enter] .xedl-icon svg { animation-name: xedl-fade; }
                 :is([data-state-enter="done"], [data-state-enter="partial"]) .xedl-check-path { stroke-dasharray: none; stroke-dashoffset: 0; animation: none; }
             }
@@ -751,14 +781,16 @@ SOFTWARE.
         ensureStyles();
         const container = ensureToastContainer();
         const toast = document.createElement('div');
-        toast.setAttribute('role', 'status');
+        toast.lang = getLangCode();
         toast.className = 'xedl-toast';
         const status = document.createElement('span');
+        status.setAttribute('role', 'status');
         status.textContent = message;
         toast.appendChild(status);
         container.appendChild(toast);
-        requestAnimationFrame(() => toast.classList.add('xedl-visible'));
+        const frame = requestAnimationFrame(() => toast.classList.add('xedl-visible'));
         let timer = null;
+        let meter, detail;
 
         const api = {
             action(label, handler, className = '') {
@@ -766,11 +798,41 @@ SOFTWARE.
                 button.type = 'button';
                 button.className = className ? `xedl-toast-action ${className}` : 'xedl-toast-action';
                 button.textContent = label;
-                button.onclick = () => { handler(); button.disabled = true; };
+                button.onclick = () => { if (handler() !== false) button.disabled = true; };
                 toast.appendChild(button);
             },
+            transfer(index, total, loaded = 0, bytes = 0) {
+                if (!meter) {
+                    toast.classList.add('xedl-transfer');
+                    status.removeAttribute('role');
+                    detail = document.createElement('small');
+                    meter = document.createElement('progress');
+                    toast.append(detail, meter);
+                }
+                const message = getProgressMessage(index + 1, total);
+                if (status.textContent !== message) {
+                    status.textContent = message;
+                    meter.setAttribute('aria-label', message);
+                }
+                const known = bytes > 0 && bytes >= loaded;
+                if (known) {
+                    meter.max = bytes;
+                    meter.value = loaded;
+                } else {
+                    meter.removeAttribute('value');
+                }
+                const text = known ? `${formatBytes(loaded)} / ${formatBytes(bytes)}   (${Math.floor(loaded / bytes * 100)}%)`
+                    : loaded ? formatBytes(loaded) : (getLangCode() === 'zh-CN' ? '等待响应…' : 'Waiting for data…');
+                if (detail.textContent !== text) detail.textContent = text;
+            },
             update(nextMessage, nextDuration = duration) {
-                status.textContent = nextMessage;
+                if (meter) {
+                    meter.remove();
+                    detail.remove();
+                    meter = null;
+                    toast.classList.remove('xedl-transfer');
+                }
+                if (status.textContent !== nextMessage) status.textContent = nextMessage;
                 if (timer) {
                     window.clearTimeout(timer);
                     timer = null;
@@ -780,6 +842,9 @@ SOFTWARE.
                 }
             },
             close() {
+                cancelAnimationFrame(frame);
+                toast.inert = true;
+                toast.setAttribute('aria-hidden', 'true');
                 if (timer) {
                     window.clearTimeout(timer);
                     timer = null;
@@ -794,6 +859,12 @@ SOFTWARE.
         }
 
         return api;
+    }
+
+    function formatBytes(bytes) {
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+        return `${(bytes / 1048576).toFixed(1)} MiB`;
     }
 
     function openDB() {
@@ -840,6 +911,7 @@ SOFTWARE.
         const message = typeof error?.message === 'string' ? error.message : '';
         const status = Number(error?.cause?.status || message.match(/failed with status (\d{3})/i)?.[1]);
         const reason = !error ? 'missing' : /timeout/i.test(message) || status === 408 ? 'timeout'
+            : error.code === 'INVALID_MEDIA' ? 'invalid'
             : message === 'Network request failed' ? 'network' : message === 'Request aborted' ? 'aborted' : 'other';
         return {
             kind: 'failure', postId: `failure:${crypto.randomUUID()}`, sourcePostId: context.postId || '',
@@ -1473,7 +1545,7 @@ SOFTWARE.
             stableRounds = targets.size > previousCount ? 0 : stableRounds + 1;
             if (job.finish || stableRounds >= BATCH_SCROLL_IDLE_LIMIT) return Array.from(targets.values());
             window.scrollBy(0, window.innerHeight);
-            await sleep(BATCH_SCROLL_DELAY);
+            await sleep(BATCH_SCROLL_DELAY, job.stop?.signal);
         }
         return null;
     }
@@ -1527,8 +1599,9 @@ SOFTWARE.
         return new Uint8Array(buffer);
     }
 
-    async function fetchMediaBlob(url) {
+    async function fetchMediaBlob(url, signal, onProgress) {
         const options = {
+            signal, onProgress,
             method: 'GET',
             responseType: 'blob',
             idleTimeout: MEDIA_IDLE_TIMEOUT_MS,
@@ -1539,11 +1612,16 @@ SOFTWARE.
         };
         const response = await gmFetch(url, options).catch(async error => {
             if (error?.code !== 'MEDIA_START_TIMEOUT') throw error;
-            await sleep(500);
+            await sleep(500, signal);
             return gmFetch(url, options);
         });
         if (!response.ok) throw new Error(`Media request failed with status ${response.status}`);
-        return response.blob();
+        const blob = await response.blob();
+        const contentType = String(response.responseHeaders || '').match(/(?:^|\r?\n)content-type:\s*([^\r\n]+)/i)?.[1] || blob.type;
+        if (!blob.size || /^(?:text\/|application\/(?:json|xml|problem\+json))/i.test(contentType)) {
+            throw Object.assign(new Error(t('activity.invalid')), { code: 'INVALID_MEDIA' });
+        }
+        return blob;
     }
 
     function triggerDownload(blob, filename) {
@@ -1556,12 +1634,13 @@ SOFTWARE.
         window.setTimeout(() => URL.revokeObjectURL(anchor.href), 1200);
     }
 
-    async function downloadAsZip(files, archiveName) {
+    async function downloadAsZip(files, archiveName, signal) {
         const zipEntries = Object.create(null);
         for (const file of files) {
+            signal?.throwIfAborted();
             zipEntries[file.filename] = await blobToUint8Array(file.blob);
         }
-
+        signal?.throwIfAborted();
         const zipBuffer = await new Promise((resolve, reject) => {
             fflate.zip(zipEntries, { level: 0 }, (error, data) => {
                 if (error) reject(error);
@@ -1569,10 +1648,39 @@ SOFTWARE.
             });
         });
 
+        signal?.throwIfAborted();
         triggerDownload(new Blob([zipBuffer], { type: 'application/zip' }), archiveName);
     }
 
-    async function saveZipParts(items, archiveName, filenameFor, progress, onSaved, onItemError) {
+    async function* fetchMediaInOrder(items, progress, signal) {
+        const pending = [];
+        let current = 0;
+        while (current < items.length) {
+            signal?.throwIfAborted();
+            // Only prefetch photos. Keep large videos and GIFs out of the lookahead window.
+            while (pending.length < PARALLEL_PHOTOS && current + pending.length < items.length) {
+                const index = current + pending.length;
+                const item = items[index];
+                if (pending.length && item.typeLabel !== 'photo') break;
+                const slot = {};
+                slot.result = fetchMediaBlob(item.url, signal, (loaded, total) => {
+                    slot.loaded = loaded;
+                    slot.total = total;
+                    if (index === current) progress.transfer?.(index, items.length, loaded, total);
+                }).then(blob => ({ blob }), error => ({ error }));
+                pending.push(slot);
+                if (item.typeLabel !== 'photo') break;
+            }
+            const slot = pending.shift();
+            progress.transfer?.(current, items.length, slot.loaded, slot.total);
+            const result = await slot.result;
+            signal?.throwIfAborted();
+            yield { item: items[current], index: current, ...result };
+            current++;
+        }
+    }
+
+    async function saveZipParts(items, archiveName, filenameFor, progress, onSaved, onItemError, signal) {
         let files = [];
         let size = 0;
         let part = 1;
@@ -1581,27 +1689,28 @@ SOFTWARE.
         async function flush(split) {
             const suffix = split || part > 1 ? '-part-' + String(part).padStart(2, '0') : '';
             progress.update(getPackingMessage(files.length), 0);
-            await downloadAsZip(files, archiveName.replace(/\.zip$/i, suffix + '.zip'));
+            try {
+                await downloadAsZip(files, archiveName.replace(/\.zip$/i, suffix + '.zip'), signal);
+            } catch (error) {
+                signal?.throwIfAborted();
+                throw Object.assign(new Error(getErrorMessage(error), { cause: error }), { stage: 'pack' });
+            }
             const saved = files.map(file => file.item);
             files = [];
             size = 0;
             part++;
             await onSaved(saved);
         }
-        for (const [index, item] of items.entries()) {
-            progress.update(getProgressMessage(index, items.length), 0);
-            let blob;
-            try {
-                blob = await fetchMediaBlob(item.url);
-            } catch (error) {
+        for await (const { index, item, blob, error } of fetchMediaInOrder(items, progress, signal)) {
+            if (error) {
                 if (!onItemError) throw error;
                 failures++;
                 firstError ??= error;
-                onItemError(error);
-                console.warn(SCRIPT_ID, error);
+                onItemError(error, item);
                 continue;
             }
             if (files.length && size + blob.size > ZIP_PART_BYTES) await flush(true);
+            signal?.throwIfAborted();
             files.push({ blob, filename: filenameFor(item, index), item });
             size += blob.size;
         }
@@ -1614,6 +1723,7 @@ SOFTWARE.
         const detail = typeof error === 'string' ? error : error?.message;
         const message = typeof detail === 'string' && detail !== '[object Object]' ? detail.trim() : '';
         if (!message) return getLangCode() === 'zh-CN' ? '未知错误' : 'Unknown error';
+        if (/failed with status 429/i.test(message) || error?.cause?.status === 429) return t('toast.rateLimit');
         if (/GraphQL request failed/i.test(message)) return getLangCode() === 'zh-CN' ? '推文接口解析失败' : 'Tweet API resolution failed';
         if (/Media request failed with status 401/i.test(message)) return getLangCode() === 'zh-CN' ? '媒体请求被拒绝（401）' : 'Media request denied (401)';
         if (/Media request failed with status 403/i.test(message)) return getLangCode() === 'zh-CN' ? '媒体请求被拒绝（403）' : 'Media request denied (403)';
@@ -1644,13 +1754,8 @@ SOFTWARE.
         };
     }
 
-    function togglePickerSelection(mediaContainer, checked) {
-        mediaContainer.querySelectorAll('input[type="checkbox"]').forEach(input => {
-            input.checked = checked;
-        });
-    }
-
     function mountDialog(modal, dismiss) {
+        modal.lang = getLangCode();
         modal.setAttribute('aria-labelledby', MODAL_ID + '-title');
         modal.setAttribute('closedby', 'any');
         document.body.appendChild(modal);
@@ -1681,7 +1786,8 @@ SOFTWARE.
     function renderHistoryRow(entry, formatter) {
         const failed = entry.kind === 'failure';
         const name = entry.userName?.trim() || (entry.userId ? `@${entry.userId}` : '');
-        const subject = entry.batch ? [t('activity.batch'), name].filter(Boolean).join(' / ') : name || t('activity.post');
+        const handle = entry.userId && name !== entry.userId && name !== `@${entry.userId}` ? ` @${entry.userId}` : '';
+        const subject = entry.batch ? [t('activity.batch'), name].filter(Boolean).join(' / ') : name + handle || t('activity.post');
         const status = t(`activity.${failed ? 'failedStatus' : entry.complete === false ? 'partial' : 'complete'}`);
         const time = new Date(entry.downloadedAt);
         const timeText = Number.isFinite(time.valueOf()) ? formatter.format(time) : '';
@@ -1715,14 +1821,18 @@ SOFTWARE.
                 <div class="xedl-history-filters" role="group" aria-label="${t('activity.title')}">
                     <button type="button" class="xedl-history-control" data-filter="all" aria-pressed="${filter === 'all'}">${t('activity.all')}</button>
                     <button type="button" class="xedl-history-control" data-filter="failed" aria-pressed="${filter === 'failed'}">${t('activity.failed')}</button>
+                    <input type="search" class="xedl-history-search" aria-label="${t('activity.search')}" placeholder="${t('activity.search')}" disabled>
                 </div>
                 <p class="xedl-history-message" role="status">${t('activity.loading')}</p>
                 <ol class="xedl-history-list" hidden></ol>
+                <button type="button" class="xedl-history-control xedl-history-more" hidden>${t('activity.more')}</button>
                 <p class="xedl-history-note">${t('activity.summary')}</p>
             </div>`;
         const close = () => { modal.close(); modal.remove(); };
         const message = modal.querySelector('.xedl-history-message');
         const list = modal.querySelector('.xedl-history-list');
+        const search = modal.querySelector('.xedl-history-search');
+        const more = modal.querySelector('.xedl-history-more');
         const buttons = Array.from(modal.querySelectorAll('[data-filter]'));
         modal.querySelector('[data-close]').addEventListener('click', close);
         mountDialog(modal, close);
@@ -1745,16 +1855,33 @@ SOFTWARE.
         if (!modal.isConnected) return;
         entries.sort((a, b) => String(b.downloadedAt || '').localeCompare(String(a.downloadedAt || '')));
         const formatter = new Intl.DateTimeFormat(getLangCode(), { dateStyle: 'medium', timeStyle: 'short' });
-        function render() {
-            const shown = filter === 'failed' ? entries.filter(entry => entry.kind === 'failure') : entries;
+        let shown, offset;
+        function appendPage() {
             const rows = document.createDocumentFragment();
-            for (const entry of shown) rows.appendChild(renderHistoryRow(entry, formatter));
-            list.replaceChildren(rows);
+            for (const entry of shown.slice(offset, offset + 50)) rows.appendChild(renderHistoryRow(entry, formatter));
+            offset += rows.childElementCount;
+            list.appendChild(rows);
+            more.hidden = offset >= shown.length;
+        }
+        function render() {
+            const query = search.value.trim().toLowerCase().replace(/^@/, '');
+            shown = entries.filter(entry => {
+                if (filter === 'failed' && entry.kind !== 'failure') return false;
+                const id = entry.kind === 'failure' ? entry.sourcePostId : entry.postId;
+                return !query || [entry.userName, entry.userId, id].some(value => String(value || '').toLowerCase().includes(query));
+            });
+            list.replaceChildren();
+            offset = 0;
+            appendPage();
+            list.scrollTop = 0;
             list.hidden = shown.length === 0;
             message.hidden = !list.hidden;
-            if (list.hidden) message.textContent = t(filter === 'failed' ? 'activity.noFailures' : 'activity.empty');
+            if (list.hidden) message.textContent = t(query ? 'activity.noMatches' : filter === 'failed' ? 'activity.noFailures' : 'activity.empty');
             buttons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.filter === filter)));
         }
+        search.disabled = false;
+        search.addEventListener('input', render);
+        more.addEventListener('click', appendPage);
         buttons.forEach(button => button.addEventListener('click', () => {
             filter = button.dataset.filter;
             render();
@@ -1781,24 +1908,23 @@ SOFTWARE.
             const namespace = options.namespace || 'picker';
             const cancelText = getPickerText(namespace, 'cancel');
             const confirmText = getPickerText(namespace, 'confirm');
-            const savedCount = items.filter(item => isMediaSaved(context?.postId || item.sourcePostId, item)).length;
+            const savedItems = new Set(items.filter(item => isMediaSaved(context?.postId || item.sourcePostId, item)));
+            const savedCount = savedItems.size;
             const progress = savedCount ? `${getLangCode() === 'zh-CN' ? '已下载' : 'Downloaded'} ${savedCount}/${items.length}` : '';
-            const titleText = [getPickerText(namespace, 'title'), progress].filter(Boolean).join(' — ');
-            const mediaTitleText = getPickerText(namespace, 'mediaTitle');
+            const titleText = getPickerText(namespace, 'title');
+            const summary = [options.statsText, progress].filter(Boolean).join(' / ');
 
             const modal = document.createElement('dialog');
             modal.id = MODAL_ID;
 
             modal.innerHTML = `
-                <div class="xedl-modal-card${options.wide ? ' xedl-modal-card-wide' : ''}">
-                    <h2 id="${MODAL_ID}-title">${escapeHtml(titleText)}</h2>
-                    <div class="xedl-field">
-                        <label>${escapeHtml(mediaTitleText)}</label>
-                        ${options.statsText ? `<div class="xedl-hint">${escapeHtml(options.statsText)}</div>` : ''}
-                        <div class="xedl-media-grid" id="${MODAL_ID}-media"></div>
-                    </div>
+                <div class="xedl-modal-card xedl-picker${options.wide ? ' xedl-modal-card-wide' : ''}">
+                    <h2 id="${MODAL_ID}-title" tabindex="-1" autofocus>${escapeHtml(titleText)}</h2>
+                    ${summary ? `<div class="xedl-hint">${escapeHtml(summary)}</div>` : ''}
+                    <div class="xedl-tools"></div>
+                    <div class="xedl-media-grid" id="${MODAL_ID}-media" role="group" aria-label="${getPickerText(namespace, 'mediaTitle')}"></div>
                     <div class="xedl-actions">
-                        <div class="xedl-actions-group" id="${MODAL_ID}-actions-left"></div>
+                        ${context ? `<label class="xedl-check"><input type="checkbox" data-zip> ${t('picker.zip')}</label>` : ''}
                         <div class="xedl-actions-group">
                             <button type="button" class="xedl-btn xedl-btn-secondary" id="${MODAL_ID}-cancel">${escapeHtml(cancelText)}</button>
                             <button type="button" class="xedl-btn xedl-btn-primary" id="${MODAL_ID}-confirm">${escapeHtml(confirmText)}</button>
@@ -1808,11 +1934,14 @@ SOFTWARE.
             `;
 
             const mediaContainer = modal.querySelector(`#${MODAL_ID}-media`);
-            const leftActions = modal.querySelector(`#${MODAL_ID}-actions-left`);
+            const tools = modal.querySelector('.xedl-tools');
+            const zip = modal.querySelector('[data-zip]');
+            if (zip) zip.checked = isMobile && state.config.zipOnMobile;
+            const inputs = [];
             items.forEach((item, index) => {
                 const meta = describeMediaItem(item, index);
                 const previewUrl = getMediaPreviewUrl(item);
-                const saved = isMediaSaved(context?.postId || item.sourcePostId, item);
+                const saved = savedItems.has(item);
 
                 const card = document.createElement('div');
                 card.className = `xedl-media-card${previewUrl ? '' : ' xedl-no-preview'}`;
@@ -1822,6 +1951,7 @@ SOFTWARE.
                 input.type = 'checkbox';
                 input.dataset.mediaIndex = String(index);
                 input.checked = savedCount === items.length || !saved;
+                inputs.push(input);
 
                 const thumb = document.createElement('div');
                 thumb.className = 'xedl-media-thumb';
@@ -1830,6 +1960,7 @@ SOFTWARE.
                     image.alt = '';
                     image.loading = 'lazy';
                     image.decoding = 'async';
+                    image.onerror = () => { image.remove(); card.classList.add('xedl-no-preview'); };
                     image.src = previewUrl;
                     thumb.appendChild(image);
                 }
@@ -1861,37 +1992,59 @@ SOFTWARE.
             });
 
             const confirmButton = modal.querySelector(`#${MODAL_ID}-confirm`);
-            function updateSelection(count) {
-                confirmButton.disabled = count === 0;
-                confirmButton.textContent = `${confirmText} (${count})`;
-            }
             let selectedCount = savedCount === items.length ? items.length : items.length - savedCount;
-            updateSelection(selectedCount);
+            function updateSelection() {
+                confirmButton.disabled = selectedCount === 0;
+                if (zip) zip.disabled = selectedCount < 2;
+                const label = zip?.checked && !zip.disabled ? getPickerText('batchPicker', 'confirm') : confirmText;
+                confirmButton.textContent = `${label} (${selectedCount})`;
+            }
+            zip?.addEventListener('change', updateSelection);
+            updateSelection();
+            let lastIndex = null;
+            mediaContainer.addEventListener('click', event => {
+                const input = event.target.closest('label')?.control;
+                if (!input) return;
+                const index = Number(input.dataset.mediaIndex);
+                if (event.shiftKey && lastIndex !== null && input !== event.target) {
+                    event.preventDefault();
+                    input.focus({ preventScroll: true });
+                    input.checked = !input.checked;
+                    selectedCount += input.checked ? 1 : -1;
+                } else if (input !== event.target) {
+                    return;
+                }
+                if (event.shiftKey && lastIndex !== null) {
+                    for (let i = Math.min(lastIndex, index); i <= Math.max(lastIndex, index); i++) {
+                        if (inputs[i].checked === input.checked) continue;
+                        inputs[i].checked = input.checked;
+                        selectedCount += inputs[i].checked ? 1 : -1;
+                    }
+                    updateSelection();
+                }
+                lastIndex = index;
+            });
             mediaContainer.addEventListener('change', event => {
                 if (!event.target.matches('input[type="checkbox"]')) return;
                 selectedCount += event.target.checked ? 1 : -1;
-                updateSelection(selectedCount);
+                updateSelection();
             });
-            function selectAll(checked) {
-                togglePickerSelection(mediaContainer, checked);
-                selectedCount = checked ? items.length : 0;
-                updateSelection(selectedCount);
-            }
-            if (options.enableBulkActions) {
-                const selectAllButton = document.createElement('button');
-                selectAllButton.type = 'button';
-                selectAllButton.className = 'xedl-btn xedl-btn-ghost';
-                selectAllButton.textContent = getPickerText(namespace, 'selectAll');
-                selectAllButton.addEventListener('click', () => selectAll(true));
-
-                const clearAllButton = document.createElement('button');
-                clearAllButton.type = 'button';
-                clearAllButton.className = 'xedl-btn xedl-btn-ghost';
-                clearAllButton.textContent = getPickerText(namespace, 'clearAll');
-                clearAllButton.addEventListener('click', () => selectAll(false));
-
-                leftActions.appendChild(selectAllButton);
-                leftActions.appendChild(clearAllButton);
+            for (const key of ['selectAll', 'clearAll', 'unsaved']) {
+                if (key === 'unsaved' && (!savedCount || savedCount === items.length)) continue;
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'xedl-btn xedl-btn-ghost';
+                button.textContent = t(`picker.${key}`);
+                button.addEventListener('click', () => {
+                    lastIndex = null;
+                    selectedCount = 0;
+                    inputs.forEach((input, i) => {
+                        input.checked = key === 'selectAll' || (key === 'unsaved' && !savedItems.has(items[i]));
+                        if (input.checked) selectedCount++;
+                    });
+                    updateSelection();
+                });
+                tools.appendChild(button);
             }
 
             function closePicker(result) {
@@ -1904,17 +2057,14 @@ SOFTWARE.
 
             modal.querySelector(`#${MODAL_ID}-cancel`).addEventListener('click', () => closePicker(null));
             confirmButton.addEventListener('click', () => {
-                const selectedIndexes = Array.from(mediaContainer.querySelectorAll('input[type="checkbox"]:checked'))
-                    .map(node => Number(node.getAttribute('data-media-index')))
-                    .filter(Number.isFinite);
-
-                closePicker(selectedIndexes.map(index => items[index]).filter(Boolean));
+                const selected = items.filter((_, i) => inputs[i].checked);
+                closePicker({ items: selected, zip: !zip || (zip.checked && selected.length > 1) });
             });
         });
     }
 
-    function getProgressMessage(done, total) {
-        return getLangCode() === 'zh-CN' ? `正在下载 ${done}/${total}` : `Downloading ${done}/${total}`;
+    function getProgressMessage(current, total) {
+        return getLangCode() === 'zh-CN' ? `正在下载 ${current}/${total}` : `Downloading ${current}/${total}`;
     }
 
     function getPackingMessage(total) {
@@ -1975,154 +2125,187 @@ SOFTWARE.
         return button;
     }
 
-    async function downloadTweetMedia(context, article, triggerButton) {
-        if (!context?.postId) {
-            showToast(t('toast.missingTweet'));
-            return;
-        }
+    function profileItemContext(item) {
+        return {
+            postId: item.sourcePostId, userId: item.sourceUserId,
+            userName: item.sourceUserName, postTime: item.sourcePostTime
+        };
+    }
 
-        if (state.activePosts.has(context.postId)) return;
-        state.activePosts.add(context.postId);
-        setButtonState(triggerButton, 'loading');
-        let progressToast = showToast(t('toast.resolving'), 0);
-        let stage = 'resolve';
-
+    async function prepareTweet(context, article) {
+        let complete = true;
+        const toast = showToast(t('toast.resolving'), 0);
+        let media;
         try {
-            let complete = true;
-            const media = await resolveMedia(context, article, error => {
+            media = await resolveMedia(context, article, error => {
                 complete = false;
                 addDownloadHistoryAction(showToast(t('toast.graphFailed'), 6500), markFailure(context, 'resolve', error));
             });
-            if (!media.length) {
-                setButtonState(triggerButton, historyState(context.postId));
-                progressToast.close();
-                showToast(t('toast.noMedia'));
-                return;
-            }
-
-            let selectedItems = media;
-
-            if (media.length > 1) {
-                progressToast.close();
-                const picked = await openMediaPicker(context, media);
-                if (!picked) {
-                    setButtonState(triggerButton, historyState(context.postId));
-                    return;
-                }
-                selectedItems = picked;
-                progressToast = showToast(t('toast.downloading'), 0);
-            }
-
-            stage = 'transfer';
-            const filenameFor = item => buildFilename(context, item, media.indexOf(item), media.length);
-            const record = items => markHistory(context, items, complete ? media : null);
-            if (selectedItems.length > 1 && isMobile && state.config.zipOnMobile) {
-                const archiveName = sanitizeFilenamePart(context.userId || 'twitter') + '_' + context.postId + '.zip';
-                await saveZipParts(selectedItems, archiveName, filenameFor, progressToast, record);
-            } else {
-                for (const [index, item] of selectedItems.entries()) {
-                    progressToast.update(getProgressMessage(index, selectedItems.length), 0);
-                    triggerDownload(await fetchMediaBlob(item.url), filenameFor(item));
-                    await record([item]);
-                    progressToast.update(getProgressMessage(index + 1, selectedItems.length), 0);
-                    await sleep(110);
-                }
-            }
-            setButtonState(triggerButton, state.config.rememberHistory ? historyState(context.postId) : 'done');
-            progressToast.close();
-            showToast(t('toast.downloadDone'));
-        } catch (error) {
-            console.error(`${SCRIPT_ID}: download failed`, error);
-            setButtonState(triggerButton, 'failed');
-            progressToast.close();
-            showDownloadFailure(error, markFailure(context, stage, error));
-            window.setTimeout(() => {
-                if (triggerButton.isConnected && triggerButton.dataset.visualState === 'failed') scheduleProcess();
-            }, 2600);
         } finally {
-            state.activePosts.delete(context.postId);
+            toast.close();
+        }
+        if (!media.length) {
+            showToast(t('toast.noMedia'));
+            return null;
+        }
+        const picked = media.length > 1 ? await openMediaPicker(context, media) : { items: media };
+        if (!picked) return null;
+        return {
+            items: picked.items,
+            archive: picked.zip ? sanitizeFilenamePart(context.userId || 'twitter') + '_' + context.postId + '.zip' : '',
+            names: new Map(picked.items.map(item => [item, buildFilename(context, item, media.indexOf(item), media.length)])),
+            record: saved => markHistory(context, saved, complete ? media : null)
+        };
+    }
+
+    async function prepareBatch(job) {
+        const toast = showToast(getBatchCollectMessage(0), 0);
+        job.stop = new AbortController();
+        toast.action(getLangCode() === 'zh-CN' ? '结束采集并预览' : 'Finish and preview', () => {
+            job.finish = true;
+            job.stop.abort();
+        });
+        toast.action(t('modal.cancel'), () => {
+            job.cancelled = true;
+            job.stop.abort();
+        });
+        let items;
+        try {
+            items = await collectBatchMediaItemsDuringScroll(toast, job);
+        } finally {
+            toast.close();
+        }
+        if (!items) return null;
+        if (!items.length) {
+            showToast(getBatchEmptyMessage());
+            return null;
+        }
+        const postCount = new Set(items.map(item => item.sourcePostId)).size;
+        job.pickerOpen = true;
+        const picked = await openMediaPicker(null, items, {
+            namespace: 'batchPicker', statsText: getBatchPickerStatsText(postCount, items.length), wide: true
+        });
+        job.pickerOpen = false;
+        if (!picked || job.cancelled) return null;
+        return {
+            items: picked.items,
+            archive: buildBatchArchiveName(picked.items),
+            names: new Map(picked.items.map((item, index) => [item, buildFilename(profileItemContext(item), item, index, picked.items.length)])),
+            async record(saved) {
+                for (const item of saved) await markHistory(profileItemContext(item), [item]);
+            }
+        };
+    }
+
+    async function transferMedia(plan, progress, controller, remaining) {
+        const { items, names, archive } = plan;
+        const { signal } = controller;
+        let firstError;
+        const failed = error => { firstError ??= error; };
+        async function sent(saved) {
+            for (const item of saved) remaining.delete(item);
+            await plan.record(saved);
+        }
+        progress.action(t('modal.cancel'), () => controller.abort());
+        if (archive) {
+            await saveZipParts(items, archive, item => names.get(item), progress, sent, failed, signal);
+        } else {
+            for await (const { item, index, blob, error } of fetchMediaInOrder(items, progress, signal)) {
+                if (error) {
+                    failed(error);
+                    continue;
+                }
+                signal.throwIfAborted();
+                triggerDownload(blob, names.get(item));
+                await sent([item]);
+                if (index < items.length - 1) await sleep(110, signal);
+            }
+        }
+        if (firstError) throw firstError;
+    }
+
+    function showRemaining(context, trigger, plan, remaining, error, cancelled) {
+        const sent = plan.items.length - remaining.size;
+        const zh = getLangCode() === 'zh-CN';
+        const reason = cancelled ? t('toast.cancelled') : getErrorMessage(error);
+        const summary = zh ? `已提交 ${sent}/${plan.items.length}，${remaining.size} 项${cancelled ? '未提交' : '失败'}`
+            : `${sent}/${plan.items.length} sent, ${remaining.size} ${cancelled ? 'remaining' : 'failed'}`;
+        const toast = showToast(`${summary} — ${reason}`, 15000);
+        toast.action(t(cancelled ? 'toast.resume' : 'toast.retry'), () => {
+            if (context.batch ? state.collection : state.activePosts.has(context.postId)) {
+                showToast(t('toast.busy'));
+                return false;
+            }
+            toast.close();
+            const archive = sent && plan.archive ? plan.archive.replace(/(?:-retry)?\.zip$/i, '-retry.zip') : plan.archive;
+            runDownload(context, trigger, () => ({ ...plan, archive, items: [...remaining] }));
+        });
+        if (!cancelled) {
+            const stage = error?.stage || 'transfer';
+            addDownloadHistoryAction(toast, markFailure(context, stage, error, remaining.size));
         }
     }
 
-    async function downloadBatchMediaFromProfile(triggerButton) {
-        if (state.collection) return;
-        const job = { profile: getProfileMediaRouteUserId().toLowerCase(), finish: false, cancelled: false };
-        state.collection = job;
-        triggerButton.disabled = true;
-        setButtonState(triggerButton, 'loading', 'batchButton');
+    function updateDownloadButtons(context, outcome) {
+        if (context.batch) {
+            const button = document.getElementById(BATCH_FLOATING_BUTTON_ID);
+            if (button) setButtonState(button, outcome || getBatchButtonVisualState());
+            return;
+        }
+        for (const button of document.querySelectorAll('[data-xedl-post]')) {
+            if (button.dataset.xedlPost === context.postId) setButtonState(button, outcome || historyState(context.postId));
+        }
+    }
 
-        let progressToast = showToast(getBatchCollectMessage(0), 0);
-        const batchContext = { userId: job.profile, batch: true };
-        let stage = 'collect';
-
+    async function runDownload(context, trigger, prepare) {
+        if (context.batch ? state.collection : state.activePosts.has(context.postId)) return;
+        const job = { profile: context.userId?.toLowerCase() };
+        if (context.batch) state.collection = job;
+        else state.activePosts.add(context.postId);
+        updateDownloadButtons(context, 'loading');
+        if (trigger?.isConnected) setButtonState(trigger, 'loading');
+        const controller = new AbortController();
+        let plan, remaining, progress;
+        let outcome;
         try {
-            progressToast.action(getLangCode() === 'zh-CN' ? '结束采集并预览' : 'Finish and preview', () => { job.finish = true; });
-            const items = await collectBatchMediaItemsDuringScroll(progressToast, job);
-            if (items === null) {
-                progressToast.close();
-                setButtonState(triggerButton, getBatchButtonVisualState(), 'batchButton');
-                return;
-            }
-            if (!items.length) {
-                progressToast.close();
-                setButtonState(triggerButton, getBatchButtonVisualState(), 'batchButton');
-                showToast(getBatchEmptyMessage());
-                return;
-            }
-
-            progressToast.close();
-            const uniquePostIds = new Set(items.map(item => item.sourcePostId).filter(Boolean));
-            job.pickerOpen = true;
-            const pickedItems = await openMediaPicker(null, items, {
-                namespace: 'batchPicker',
-                statsText: getBatchPickerStatsText(uniquePostIds.size, items.length),
-                enableBulkActions: true,
-                wide: true
-            });
-
-            job.pickerOpen = false;
-            if (!pickedItems || job.cancelled) {
-                setButtonState(triggerButton, getBatchButtonVisualState(), 'batchButton');
-                return;
-            }
-
-            progressToast = showToast(getBatchPreparingMessage(), 0);
-            stage = 'transfer';
-
-            const contextFor = item => ({
-                postId: item.sourcePostId, userId: item.sourceUserId,
-                userName: item.sourceUserName, postTime: item.sourcePostTime
-            });
-            let firstError;
-            const failedCount = await saveZipParts(pickedItems, buildBatchArchiveName(pickedItems),
-                (item, index) => buildFilename(contextFor(item), item, index, pickedItems.length),
-                progressToast, async saved => {
-                    for (const item of saved) await markHistory(contextFor(item), [item]);
-                }, error => { firstError ??= error; });
-            progressToast.close();
-            setButtonState(triggerButton, 'done', 'batchButton');
-            processAll();
-            if (failedCount > 0) {
-                const message = getBatchPartialFailedMessage(pickedItems.length - failedCount, failedCount);
-                addDownloadHistoryAction(showToast(message, 6500), markFailure(batchContext, stage, firstError, failedCount));
-            } else {
-                showToast(getBatchDoneMessage());
-            }
+            plan = await prepare(job);
+            if (!plan) return;
+            job.transferring = true;
+            remaining = new Set(plan.items);
+            progress = showToast(t('toast.downloading'), 0);
+            await transferMedia(plan, progress, controller, remaining);
+            outcome = context.batch || !state.config.rememberHistory ? 'done' : historyState(context.postId);
+            showToast(t('toast.downloadDone'));
         } catch (error) {
-            console.error(`${SCRIPT_ID}: batch download failed`, error);
-            progressToast.close();
-            setButtonState(triggerButton, 'failed', 'batchButton');
-            showDownloadFailure(error, markFailure(batchContext, stage, error));
-            window.setTimeout(() => {
-                if (triggerButton.isConnected) setButtonState(triggerButton, getBatchButtonVisualState(), 'batchButton');
-            }, 2600);
+            const cancelled = controller.signal.aborted;
+            if (!cancelled) outcome = remaining && remaining.size < plan.items.length ? 'partial' : 'failed';
+            if (remaining?.size) {
+                showRemaining(context, trigger, plan, remaining, error, cancelled);
+            } else if (!cancelled) {
+                showDownloadFailure(error, markFailure(context, context.batch ? 'collect' : 'resolve', error));
+            }
         } finally {
-            if (state.collection === job) state.collection = null;
-            triggerButton.disabled = false;
-            if (!job.cancelled && document.activeElement === document.body && triggerButton.isConnected) {
-                triggerButton.focus({ preventScroll: true });
+            controller.abort();
+            progress?.close();
+            if (context.batch) state.collection = null;
+            else state.activePosts.delete(context.postId);
+            updateDownloadButtons(context, outcome);
+            if (trigger?.isConnected) setButtonState(trigger, outcome || (context.batch ? getBatchButtonVisualState() : historyState(context.postId)));
+            if (outcome === 'failed') window.setTimeout(() => scheduleProcess(), 2600);
+            if (context.batch && !job.cancelled && document.activeElement === document.body && trigger.isConnected) {
+                trigger.focus({ preventScroll: true });
             }
         }
+    }
+
+    function downloadTweetMedia(context, article, triggerButton) {
+        if (!context?.postId) return showToast(t('toast.missingTweet'));
+        return runDownload(context, triggerButton, () => prepareTweet(context, article));
+    }
+
+    function downloadBatchMediaFromProfile(triggerButton) {
+        const context = { userId: getProfileMediaRouteUserId().toLowerCase(), batch: true };
+        return runDownload(context, triggerButton, prepareBatch);
     }
 
     function closeSettings() {
@@ -2417,6 +2600,11 @@ SOFTWARE.
         });
     }
 
+    function syncPostButton(button, postId) {
+        button.dataset.xedlPost = postId || '';
+        setButtonState(button, state.activePosts.has(postId) ? 'loading' : historyState(postId));
+    }
+
     function createTimelineButton(article) {
         const actionGroup = article.querySelector('div[role="group"]');
         if (!actionGroup) return;
@@ -2426,10 +2614,7 @@ SOFTWARE.
                 existingButton.closest('.xedl-action-item')?.remove();
                 return;
             }
-            if (!existingButton.classList.contains('xedl-state-loading')) {
-                const currentContext = getTweetContext(article);
-                setButtonState(existingButton, historyState(currentContext?.postId));
-            }
+            syncPostButton(existingButton, getTweetContext(article)?.postId);
             return;
         }
         if (!quickHasMedia(article)) return;
@@ -2441,7 +2626,7 @@ SOFTWARE.
         const button = createButton();
         wrapper.appendChild(button);
         actionGroup.appendChild(wrapper);
-        setButtonState(button, historyState(context.postId));
+        syncPostButton(button, context.postId);
 
         button.addEventListener('mouseenter', () => {
             warmupTweetMedia(article);
@@ -2474,10 +2659,7 @@ SOFTWARE.
 
         if (existingWrap) {
             const existingButton = existingWrap.querySelector('.xedl-floating-button');
-            if (existingButton && !existingButton.classList.contains('xedl-state-loading')) {
-                const currentContext = parseTweetIdentifiers(location.href);
-                setButtonState(existingButton, historyState(currentContext?.postId));
-            }
+            if (existingButton) syncPostButton(existingButton, parseTweetIdentifiers(location.href)?.postId);
             return;
         }
 
@@ -2489,7 +2671,7 @@ SOFTWARE.
         document.body.appendChild(wrap);
 
         const context = parseTweetIdentifiers(location.href);
-        if (context) setButtonState(button, historyState(context.postId));
+        if (context) syncPostButton(button, context.postId);
 
         button.addEventListener('click', event => {
             blockDefaultAndBubble(event);
@@ -2510,9 +2692,7 @@ SOFTWARE.
 
         if (existingWrap) {
             const existingButton = existingWrap.querySelector('.xedl-floating-button');
-            if (existingButton && !existingButton.classList.contains('xedl-state-loading')) {
-                setButtonState(existingButton, getBatchButtonVisualState(), 'batchButton');
-            }
+            if (existingButton) setButtonState(existingButton, state.collection ? 'loading' : getBatchButtonVisualState());
             return;
         }
 
@@ -2523,7 +2703,7 @@ SOFTWARE.
         wrap.appendChild(button);
         document.body.appendChild(wrap);
 
-        setButtonState(button, getBatchButtonVisualState(), 'batchButton');
+        setButtonState(button, state.collection ? 'loading' : getBatchButtonVisualState());
 
         button.addEventListener('click', event => {
             blockDefaultAndBubble(event);
@@ -2543,8 +2723,9 @@ SOFTWARE.
     }
 
     function scheduleProcess(articles) {
-        if (state.collection && state.collection.profile !== getProfileMediaRouteUserId().toLowerCase()) {
+        if (state.collection && !state.collection.transferring && state.collection.profile !== getProfileMediaRouteUserId().toLowerCase()) {
             state.collection.cancelled = true;
+            state.collection.stop?.abort();
             if (state.collection.pickerOpen) closeSettings();
         }
         if (articles) {
