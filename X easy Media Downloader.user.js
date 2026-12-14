@@ -7,7 +7,7 @@
 // @description:en Save X/Twitter photos, videos and GIFs, resume individual items, and export profile photos as ZIP archives.
 // @description:zh-CN 保存 X/Twitter 帖子的图片、视频和 GIF，按项续下，将个人主页图片批量打包为 ZIP，支持自定义文件名。
 // @description:zh-TW 儲存 X/Twitter 貼文的圖片、影片與 GIF，接續下載尚未儲存的項目，將個人頁面圖片打包為 ZIP，並自訂檔名。
-// @version      1.4.0
+// @version      1.4.1
 // @author       Fishknowsss
 // @namespace    https://greasyfork.org/users/1441951
 // @homepageURL  https://github.com/fishknowsss/x-easy-media-downloader
@@ -150,7 +150,7 @@ SOFTWARE.
                 summary: '记录保存在当前浏览器。文件是否已保存，请查看浏览器的下载内容。'
             },
             modal: {
-                title: 'X_easyDownload 设置',
+                title: '下载设置',
                 template: '文件名模板',
 
                 rememberHistory: '记录本地下载历史',
@@ -162,7 +162,7 @@ SOFTWARE.
                 save: '保存'
             },
             picker: {
-                title: '选择下载内容',
+                title: '选择媒体',
                 mediaTitle: '媒体列表',
                 cancel: '取消',
                 confirm: '开始下载',
@@ -173,14 +173,14 @@ SOFTWARE.
                 singlePhoto: '图片'
             },
             toast: {
+                region: '下载通知', waiting: '等待响应…', cancelNotice: '已取消下载', failed: '下载失败',
                 noMedia: '当前推文没有可下载媒体',
                 resolving: '正在解析媒体资源…',
                 downloading: '开始下载',
                 downloadDone: '文件已交给浏览器',
-                cancelled: '已取消下载', retry: '重试失败项', resume: '下载剩余项',
+                retry: '重试失败项', resume: '下载剩余项',
                 busy: '该下载任务正在进行中', rateLimit: '请求过于频繁，请稍后重试（429）',
                 downloadFailed: '下载失败，请稍后重试',
-                downloadFailedReason: '下载失败：',
                 settingsSaved: '设置已保存',
                 historyCleared: '下载历史已清空',
                 historyDisabled: '本地历史已关闭',
@@ -210,7 +210,7 @@ SOFTWARE.
                 summary: 'History stays in this browser. Check your browser downloads to see whether files were saved.'
             },
             modal: {
-                title: 'X_easyDownload Settings',
+                title: 'Download settings',
                 template: 'File name template',
 
                 rememberHistory: 'Remember local download history',
@@ -222,25 +222,25 @@ SOFTWARE.
                 save: 'Save'
             },
             picker: {
-                title: 'Choose media to download',
+                title: 'Choose media',
                 mediaTitle: 'Media',
                 cancel: 'Cancel',
                 confirm: 'Download',
-                zip: 'Save as ZIP', selectAll: 'Select all', clearAll: 'Clear selection', unsaved: 'Select unsaved',
+                zip: 'ZIP', selectAll: 'Select all', clearAll: 'Clear selection', unsaved: 'Select unsaved',
                 selectNone: 'Select at least one media item',
                 singleVideo: 'Video',
                 singleGif: 'GIF',
                 singlePhoto: 'Photo'
             },
             toast: {
+                region: 'Download notifications', waiting: 'Waiting for data…', cancelNotice: 'Download canceled', failed: 'Download failed',
                 noMedia: 'No downloadable media found for this tweet',
                 resolving: 'Resolving media…',
                 downloading: 'Starting download',
                 downloadDone: 'Sent to browser',
-                cancelled: 'Download canceled', retry: 'Retry failed', resume: 'Download remaining',
+                retry: 'Retry', resume: 'Download remaining',
                 busy: 'This download is already in progress', rateLimit: 'Too many requests. Try again later (429).',
                 downloadFailed: 'Download failed. Try again later.',
-                downloadFailedReason: 'Download failed:',
                 settingsSaved: 'Settings saved',
                 historyCleared: 'Download history cleared',
                 historyDisabled: 'Local history disabled',
@@ -310,30 +310,30 @@ SOFTWARE.
         if (namespace !== 'batchPicker') return t(`picker.${key}`);
         if (getLangCode() === 'zh-CN') {
             return {
-                title: '选择批量下载内容',
+                title: '选择图片',
                 mediaTitle: '已采集媒体',
                 cancel: '取消',
                 confirm: '下载 ZIP'
             }[key] || '';
         }
         return {
-            title: 'Choose media to archive',
+            title: 'Choose photos',
             mediaTitle: 'Collected media',
             cancel: 'Cancel',
             confirm: 'Download ZIP'
         }[key] || '';
     }
 
-    function getBatchCollectMessage(tweetCount) {
+    function getBatchCollectMessage(count) {
         return getLangCode() === 'zh-CN'
-            ? `已采集图片：${tweetCount}`
-            : `Images collected: ${tweetCount}`;
+            ? `已采集 ${count} 张图片`
+            : `${count} ${count === 1 ? 'photo' : 'photos'} collected`;
     }
 
     function getBatchPickerStatsText(tweetCount, mediaCount) {
         return getLangCode() === 'zh-CN'
-            ? `已采集 ${tweetCount} 条推文，共 ${mediaCount} 个媒体`
-            : `Collected ${tweetCount} tweets, ${mediaCount} media items`;
+            ? `${tweetCount} 条帖子，${mediaCount} 张图片`
+            : `${tweetCount} ${tweetCount === 1 ? 'post' : 'posts'}, ${mediaCount} ${mediaCount === 1 ? 'photo' : 'photos'}`;
     }
 
     function getBatchEmptyMessage() {
@@ -542,21 +542,26 @@ SOFTWARE.
         style.id = STYLE_ID;
         style.textContent = `
             :root {
-                --xedl-blue: #1da1f2; --xedl-ink: #0f1419; --xedl-muted: #536471; --xedl-border: rgb(117 117 117 / 32%);
-                --xedl-pane: #fafafa; --xedl-pane-glass: rgb(250 250 250 / 82%);
+                --xedl-blue: #1d9bf0; --xedl-ink: #0f1419; --xedl-muted: #485b68; --xedl-border: rgb(83 100 113 / 22%);
+                --xedl-error: #b42839; --xedl-track: #dde6ed; --xedl-notice: rgb(255 255 255 / 95%);
+                --xedl-elevation: 0 2px 5px rgb(15 20 25 / 6%), 0 8px 26px var(--xedl-shadow);
+                --xedl-pane: #fff; --xedl-pane-glass: rgb(252 253 254 / 94%);
                 --xedl-control: rgb(241 241 241 / 78%); --xedl-rim: rgb(255 255 255 / 54%);
-                --xedl-glint: rgb(255 255 255 / 20%); --xedl-focus: #006faa;
+                --xedl-glint: rgb(255 255 255 / 20%); --xedl-focus: #0069a5;
                 --xedl-action: #0f1419; --xedl-on-action: #fff; --xedl-field: rgb(255 255 255 / 66%);
                 --xedl-shadow: rgb(0 0 0 / 12%); --xedl-scheme: light;
                 --xedl-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
             }
-            :is(html[style*="color-scheme: dark"], html[data-color-mode="dark"], [data-theme="dark"]) {
-                --xedl-ink: #f2f2f2; --xedl-muted: #b0b0b0; --xedl-border: rgb(209 209 209 / 25%);
-                --xedl-pane: #191919; --xedl-pane-glass: rgb(25 25 25 / 84%);
+            :is(html[style*="color-scheme: dark"], html[style*="color-scheme:dark"], html[data-color-mode="dark"],
+                [data-theme="dark"], body[style*="background-color: rgb(0, 0, 0)"], body[style*="background-color: rgb(21, 32, 43)"]) {
+                --xedl-ink: #f2f5f7; --xedl-muted: #b1bec8; --xedl-border: rgb(209 220 229 / 19%);
+                --xedl-error: #ff929b; --xedl-track: #343e46; --xedl-notice: rgb(23 28 32 / 96%);
+                --xedl-pane: #191e23; --xedl-pane-glass: rgb(26 31 36 / 94%);
                 --xedl-control: rgb(54 54 54 / 72%); --xedl-rim: rgb(255 255 255 / 18%);
-                --xedl-glint: rgb(255 255 255 / 8%); --xedl-focus: #59b9ff;
+                --xedl-glint: rgb(255 255 255 / 8%); --xedl-focus: #56b3f4;
                 --xedl-action: #eff3f4; --xedl-on-action: #0f1419; --xedl-field: rgb(10 10 10 / 55%);
                 --xedl-shadow: rgb(0 0 0 / 30%); --xedl-scheme: dark;
+                --xedl-elevation: 0 2px 5px rgb(0 0 0 / 16%), 0 8px 26px var(--xedl-shadow);
             }
             article div[role="group"]:has(> .xedl-action-item) { min-height: 32px; }
             .xedl-action-item { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; margin-inline-start: 4px; flex: 0 0 auto; overflow-anchor: none; }
@@ -567,27 +572,23 @@ SOFTWARE.
                 box-shadow: inset 0 1px 0 var(--xedl-rim);
                 transition: transform 160ms var(--xedl-ease-out), color 180ms ease, border-color 180ms ease, background-color 180ms ease;
             }
-            .xedl-button { width: 32px; height: 32px; border-radius: 50%; padding: 0; }
-            .xedl-button::after, .xedl-floating-button::after {
-                content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
-                border: 1.5px solid var(--xedl-focus); opacity: 0; transform: scale(0.92);
-            }
+            .xedl-button { width: 32px; height: 32px; border-radius: 50%; padding: 0; background: transparent;
+                color: var(--xedl-muted); border-color: transparent; box-shadow: none; }
             @media (hover: hover) and (pointer: fine) {
-                .xedl-button:hover, .xedl-floating-button:hover { color: var(--xedl-focus); border-color: currentColor; }
+                .xedl-button:hover, .xedl-floating-button:hover { color: var(--xedl-blue); background-color: rgb(29 155 240 / 10%); border-color: transparent; }
                 :is(.xedl-button, .xedl-floating-button).xedl-state-idle:hover .xedl-dl-arrow { transform: translateY(1.4px); }
             }
             .xedl-button:active, .xedl-floating-button:active, .xedl-btn:active { transform: scale(.95); }
-            .xedl-button:focus-visible, .xedl-floating-button:focus-visible { outline: 2px solid var(--xedl-focus); outline-offset: -3px; }
-            :is(.xedl-button,.xedl-floating-button):is(.xedl-state-done,.xedl-state-partial) { color: var(--xedl-focus); }
-            .xedl-state-loading { cursor: default; color: var(--xedl-focus); border-color: color-mix(in srgb, var(--xedl-focus) 55%, var(--xedl-border)); }
-            :is(.xedl-button,.xedl-floating-button).xedl-state-failed { color: #c7473e; border-color: color-mix(in srgb, #c7473e 55%, var(--xedl-border)); }
-            :is(html[style*="color-scheme: dark"], html[data-color-mode="dark"], [data-theme="dark"]) :is(.xedl-button,.xedl-floating-button).xedl-state-failed { color: #ff8a84; }
+            .xedl-button:focus-visible, .xedl-floating-button:focus-visible { outline: 2px solid var(--xedl-focus); outline-offset: -2px; }
+            :is(.xedl-button,.xedl-floating-button):is(.xedl-state-done,.xedl-state-partial) .xedl-icon { color: var(--xedl-blue); }
+            .xedl-state-loading { cursor: default; }
+            .xedl-state-loading .xedl-icon { color: var(--xedl-blue); }
+            :is(.xedl-button,.xedl-floating-button).xedl-state-failed { color: var(--xedl-error); border-color: color-mix(in srgb, currentColor 55%, var(--xedl-border)); }
             .xedl-dl-arrow { transition: transform 180ms var(--xedl-ease-out); }
             .xedl-spin-arc { transform-origin: 12px 12px; animation: xedl-orbit 880ms linear infinite; }
             .xedl-loading-arrow { animation: xedl-arrow-flow 1.1s ease-in-out infinite; }
             [data-state-enter] .xedl-icon svg { animation: xedl-icon-in 190ms var(--xedl-ease-out) both; }
             [data-state-enter="done"], [data-state-enter="partial"] { animation: xedl-settle 260ms var(--xedl-ease-out); }
-            [data-state-enter="done"]::after { animation: xedl-ring-pulse 420ms var(--xedl-ease-out); }
             :is([data-state-enter="done"], [data-state-enter="partial"]) .xedl-check-path {
                 stroke-dasharray: 1; stroke-dashoffset: 1; animation: xedl-draw 260ms var(--xedl-ease-out) 40ms forwards;
             }
@@ -596,7 +597,6 @@ SOFTWARE.
             @keyframes xedl-arrow-flow { 0%, 100% { transform: translateY(-1px); } 50% { transform: translateY(1.4px); } }
             @keyframes xedl-icon-in { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
             @keyframes xedl-settle { 0% { transform: scale(0.92); } 55% { transform: scale(1.06); } 100% { transform: scale(1); } }
-            @keyframes xedl-ring-pulse { from { opacity: 0.45; transform: scale(0.94); } to { opacity: 0; transform: scale(1.38); } }
             @keyframes xedl-draw { to { stroke-dashoffset: 0; } }
             @keyframes xedl-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-2.5px); } 65% { transform: translateX(2.5px); } }
             @keyframes xedl-fade { from { opacity: 0; } to { opacity: 1; } }
@@ -619,21 +619,86 @@ SOFTWARE.
             .xedl-batch-floating-wrap { position: fixed; z-index: 2147483640; left: 66.666vw; bottom: 24px; transform: translateX(-50%); overflow-anchor: none; }
             .xedl-floating-button { min-width: 44px; height: 44px; padding: 0 15px; border-radius: 999px;
                 background-color: var(--xedl-pane); box-shadow: inset 0 1px 0 var(--xedl-rim), 0 2px 6px var(--xedl-shadow); }
-            .xedl-floating-button span { font-size: 13px; font-weight: 600; }
-            #${TOAST_CONTAINER_ID} { position: fixed; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; z-index: 2147483646; pointer-events: none; }
-            .xedl-toast { box-sizing: border-box; width: fit-content; max-width: min(360px, 100vw - 32px); background: rgba(15, 20, 25, 0.92); color: #fff; border: 1px solid rgb(255 255 255 / 14%); border-radius: 16px; padding: 12px 14px; box-shadow: inset 0 1px 0 rgb(255 255 255 / 14%), 0 12px 30px rgba(0, 0, 0, 0.24); font: 14px/1.45 system-ui, sans-serif; overflow-wrap: anywhere; opacity: 0; transform: translateY(8px); transition: opacity 180ms var(--xedl-ease-out), transform 180ms var(--xedl-ease-out); }
-            .xedl-toast-action { display: inline-block; pointer-events: auto; font: inherit; font-weight: 600; margin: 10px 6px 0 0; cursor: pointer;
-                min-height: 32px; padding: 4px 10px; border-radius: 9px; border: 1px solid rgb(255 255 255 / 28%); color: inherit; background: rgb(255 255 255 / 6%); }
-            .xedl-toast-action:hover { background: rgb(255 255 255 / 16%); }
-            .xedl-toast-action:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
-            .xedl-toast > span { display: block; }
-            .xedl-toast.xedl-transfer { width: min(336px, 100vw - 32px); display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 4px 12px; font-variant-numeric: tabular-nums; }
-            .xedl-transfer > span { font-weight: 600; }
-            .xedl-transfer .xedl-toast-action { margin: 0; grid-area: 1 / 2 / 3; }
-            .xedl-transfer small { font-size: 12px; color: #d4dfe6; }
-            .xedl-transfer progress { grid-column: 1 / -1; width: 100%; height: 6px; margin-top: 6px; accent-color: #63c1ff; color-scheme: dark; }
-            @media (pointer: coarse) { .xedl-toast-action { min-height: 40px; } }
-            .xedl-toast.xedl-visible { opacity: 1; transform: translateY(0); }
+            .xedl-floating-button span { font-size: 14px; font-weight: 600; }
+            #${TOAST_CONTAINER_ID} {
+                --xedl-edge: 18px; --xedl-bottom: max(var(--xedl-edge), env(safe-area-inset-bottom));
+                position: fixed; inset: auto var(--xedl-edge) var(--xedl-bottom) auto; margin: 0; padding: 0; border: 0;
+                width: min(352px, 100vw - 2 * var(--xedl-edge)); max-width: none; max-height: none;
+                background: transparent; overflow: visible; z-index: 2147483646; pointer-events: none;
+                color-scheme: var(--xedl-scheme); font: 14px/1.45 system-ui, sans-serif; font-variant-numeric: tabular-nums;
+            }
+            #${TOAST_CONTAINER_ID}:is(:not([popover],[hidden]),:popover-open) { display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 10px; }
+            #${TOAST_CONTAINER_ID}:empty { display: none; }
+            #${TOAST_CONTAINER_ID}:has(> :nth-child(3)) { max-height: calc(100dvh - 110px); overflow-y: auto; overscroll-behavior: contain; }
+            #${TOAST_CONTAINER_ID}:has(> :nth-child(3)) .xedl-toast { box-shadow: none; }
+            @media (max-height: 400px) {
+                #${TOAST_CONTAINER_ID} { max-height: calc(100vh - 108px); overflow-y: auto; overscroll-behavior: contain; }
+            }
+            .xedl-toast {
+                box-sizing: border-box; position: relative; flex: none; width: 100%; min-width: 0; padding: 14px 16px;
+                border: 1px solid var(--xedl-border); border-radius: 18px; background: var(--xedl-pane); color: var(--xedl-ink);
+                box-shadow: var(--xedl-elevation); overflow-wrap: anywhere; pointer-events: auto;
+                animation: xedl-notice-in 170ms var(--xedl-ease-out);
+            }
+            @keyframes xedl-notice-in { from { opacity: 0; transform: translateY(5px); } }
+            .xedl-toast [hidden], .xedl-toast :empty:is(.xedl-toast-detail,.xedl-toast-actions,.xedl-toast-source) { display: none; }
+            .xedl-toast-head, .xedl-toast-metrics, .xedl-toast-actions { display: flex; align-items: center; gap: 8px; }
+            .xedl-toast-head { min-height: 28px; }
+            .xedl-toast-icon, .xedl-toast-close { display: grid; place-items: center; flex: none; }
+            .xedl-toast-icon { color: var(--xedl-blue); }
+            .xedl-toast-icon svg { width: 20px; height: 20px; }
+            .xedl-toast[data-state="failed"] .xedl-toast-icon { color: var(--xedl-error); }
+            .xedl-toast[data-state="cancelled"] .xedl-toast-icon, .xedl-toast[data-state="info"] .xedl-toast-icon { color: var(--xedl-muted); }
+            .xedl-toast-title { font-weight: 650; flex-shrink: 0; max-width: calc(100% - 84px); }
+            .xedl-toast-source { min-width: 0; color: var(--xedl-muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            .xedl-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+            .xedl-toast-detail, .xedl-toast-metrics { color: var(--xedl-muted); font-size: 13px; }
+            .xedl-toast-detail { margin: 3px 0 0 28px; }
+            .xedl-toast-actions { margin: 13px 0 0 28px; flex-wrap: wrap; }
+            .xedl-toast-action, .xedl-toast-close {
+                box-sizing: border-box; flex-shrink: 0; min-height: 32px; padding: 5px 12px; border-radius: 999px;
+                border: 1px solid var(--xedl-border); color: inherit; background: transparent; font: inherit; font-size: 13px; font-weight: 600;
+                cursor: pointer; transition: background-color 130ms ease, border-color 130ms ease;
+            }
+            .xedl-toast-close { padding: 0; color: var(--xedl-muted); width: 32px; border-color: transparent; margin: -2px 0 -2px auto; }
+            .xedl-toast-action { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+            .xedl-toast-action svg { width: 17px; height: 17px; flex: none; }
+            .xedl-toast-action.xedl-icon-only { width: 32px; height: 32px; padding: 0; border: 0; color: var(--xedl-muted); }
+            .xedl-toast-action.xedl-cancel { background: var(--xedl-control); color: var(--xedl-ink); }
+            .xedl-toast-action.xedl-cancel svg { width: 18px; height: 18px; }
+            .xedl-toast-action.xedl-history { border: 1px solid var(--xedl-border); color: var(--xedl-ink); }
+            .xedl-toast-action.xedl-history svg { width: 18px; height: 18px; }
+            .xedl-toast-close svg { width: 16px; height: 16px; }
+            .xedl-toast-head > .xedl-toast-action { margin: -2px 0 -2px auto; }
+            .xedl-toast-action.xedl-primary { color: var(--xedl-on-action); background: var(--xedl-action); border-color: transparent; }
+            .xedl-toast button:focus-visible { outline: 2px solid var(--xedl-focus); outline-offset: -2px; }
+            .xedl-toast .xedl-primary:focus-visible { outline-color: var(--xedl-on-action); outline-offset: -4px; }
+            .xedl-toast button:disabled { opacity: .6; cursor: default; }
+            @media (hover: hover) and (pointer: fine) {
+                .xedl-toast-close:hover, .xedl-toast-action:not(.xedl-primary):hover { background: var(--xedl-control); color: var(--xedl-focus); }
+                .xedl-toast-action.xedl-cancel:hover { background: rgb(244 33 46 / 9%); color: var(--xedl-error); }
+                .xedl-toast-action.xedl-primary:hover { background: color-mix(in srgb, var(--xedl-action) 86%, var(--xedl-on-action)); }
+            }
+            .xedl-toast-metrics { justify-content: space-between; margin-top: 7px; }
+            .xedl-toast-percent { color: var(--xedl-ink); font-weight: 600; }
+            .xedl-transfer progress { display: block; width: 100%; height: 5px; margin-top: 12px; border: 0; border-radius: 99px;
+                appearance: none; -webkit-appearance: none; background: var(--xedl-track); overflow: clip; }
+            .xedl-transfer progress::-webkit-progress-bar { background: transparent; }
+            .xedl-transfer progress::-webkit-progress-value { border-radius: 99px; background: var(--xedl-blue); animation: var(--xedl-wait, none); }
+            .xedl-transfer progress::-moz-progress-bar { border-radius: 99px; background: var(--xedl-blue); animation: var(--xedl-wait, none); }
+            .xedl-transfer progress:indeterminate { --xedl-wait: xedl-wait 1.45s ease-in-out infinite; }
+            @keyframes xedl-wait {
+                from { inline-size: 30%; transform: translateX(-100%); }
+                to { inline-size: 30%; transform: translateX(334%); }
+            }
+            @media (pointer: coarse) { .xedl-toast-action, .xedl-toast-close { min-height: 40px; } .xedl-toast-close, .xedl-toast-action.xedl-icon-only { width: 40px; } }
+            @media (max-width: 600px) {
+                #${TOAST_CONTAINER_ID} { --xedl-edge: 12px; width: calc(100vw - 24px); }
+                .xedl-toast { padding: 12px 14px; }
+            }
+            @media (max-width: 1360px) {
+                body:has(> .xedl-batch-floating-wrap) > #${TOAST_CONTAINER_ID} { bottom: calc(var(--xedl-bottom) + 64px); }
+            }
             #${MODAL_ID} { position: fixed; inset: 0; z-index: 2147483645; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; box-sizing: border-box; background: transparent; padding: 20px; overflow-y: auto; }
             #${MODAL_ID}[open] { display: flex; align-items: flex-start; justify-content: center; }
             #${MODAL_ID}::backdrop { background: rgba(15, 20, 25, 0.48); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
@@ -672,14 +737,16 @@ SOFTWARE.
             .xedl-history-meta span { display: inline-block; }
             .xedl-history-note { margin-top: 12px; }
             .xedl-history-state { font-size: 12px; font-weight: 600; color: var(--xedl-muted); text-align: end; }
-            .xedl-history-state[data-failed] { color: #a32624; }
-            :is(html[style*="color-scheme: dark"], html[data-color-mode="dark"], [data-theme="dark"]) .xedl-history-state[data-failed] { color: #ff9995; }
-            .xedl-history-link { align-self: center; color: var(--xedl-focus); text-align: end; text-underline-offset: 3px; font-size: 12px; }
+            .xedl-history-state[data-failed] { color: var(--xedl-error); }
+            .xedl-history-link { display: inline-flex; align-items: center; gap: 3px; justify-self: end; min-height: 24px;
+                color: var(--xedl-focus); font-size: 13px; text-decoration: none; border-radius: 5px; }
+            .xedl-history-link svg { width: 14px; height: 14px; }
+            .xedl-history-link:hover { text-decoration: underline; text-underline-offset: 3px; }
             .xedl-history-message { margin: 0; padding: 34px 0; border-block-start: 1px solid var(--xedl-border); color: var(--xedl-muted); font-size: 14px; }
             @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
                 .xedl-modal-card, .xedl-floating-button, #${SCRIPT_ID}-menu { background-color: var(--xedl-pane-glass);
                     -webkit-backdrop-filter: blur(14px) saturate(1.12); backdrop-filter: blur(14px) saturate(1.12); }
-                .xedl-toast { -webkit-backdrop-filter: blur(12px) saturate(1.1); backdrop-filter: blur(12px) saturate(1.1); }
+                .xedl-toast { background: var(--xedl-notice); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
             }
             .xedl-modal-card h2 { font-size: 20px; font-weight: 700; margin: 0 0 18px; }
             .xedl-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 16px; }
@@ -696,7 +763,19 @@ SOFTWARE.
             .xedl-modal-card h2[tabindex="-1"]:focus { outline: none; }
             .xedl-field textarea:focus { outline: 2px solid var(--xedl-focus); outline-offset: -2px; }
             .xedl-field button:focus-visible, .xedl-check input:focus-visible, .xedl-btn:focus-visible { outline: 2px solid var(--xedl-focus); outline-offset: -2px; }
-            .xedl-modal-card input[type="checkbox"] { accent-color: var(--xedl-focus); }
+            .xedl-modal-card input[type="checkbox"] { accent-color: var(--xedl-blue); }
+            .xedl-modal-card, #${SCRIPT_ID}-menu, .xedl-floating-button { font-family: system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+            .xedl-modal-card .xedl-btn-primary:focus-visible { outline-color: var(--xedl-on-action); outline-offset: -4px; }
+            .xedl-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+            .xedl-modal-card .xedl-title-row h2 { margin: 0; }
+            .xedl-dismiss { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; margin: -3px 0; background: transparent; border: 0; border-radius: 50%; color: var(--xedl-ink); cursor: pointer; }
+            .xedl-dismiss svg { width: 19px; height: 19px; }
+            .xedl-dismiss:focus-visible { outline: 2px solid var(--xedl-focus); outline-offset: -2px; }
+            .xedl-dismiss:hover { background: var(--xedl-control); }
+            .xedl-picker .xedl-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; }
+            .xedl-picker .xedl-btn-primary svg { width: 18px; height: 18px; }
+            .xedl-check:has(:disabled) { opacity: .58; cursor: default; }
+            .xedl-check input:disabled { cursor: default; }
             .xedl-check-row { display: grid; border-block: 1px solid var(--xedl-border); padding-block: 5px; }
             .xedl-check { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 1px; cursor: pointer; }
             .xedl-check input { appearance: none; box-sizing: border-box; flex: none; width: 36px; height: 22px; padding: 2px; margin: 0;
@@ -713,19 +792,38 @@ SOFTWARE.
             .xedl-picker .xedl-hint { font-size: 14px; }
             .xedl-picker .xedl-actions { margin-top: 16px; justify-content: flex-end; }
             .xedl-picker .xedl-check { margin-inline-end: auto; flex-direction: row; }
-            .xedl-picker .xedl-tools { display: flex; gap: 4px; flex-wrap: wrap; margin: 8px 0 0 -8px; }
+            .xedl-picker .xedl-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+            .xedl-tools .xedl-select-all { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 4px 0 0; font-size: 14px; cursor: pointer; }
+            .xedl-tools .xedl-select-all input { width: 18px; height: 18px; margin: 0; cursor: pointer; }
+            .xedl-tools .xedl-select-all input:focus-visible { outline: 2px solid var(--xedl-focus); outline-offset: -2px; }
+            .xedl-tools .xedl-hint { margin-inline-start: auto; font-size: 13px; }
+            .xedl-picker .xedl-media-more { grid-column: 1 / -1; margin: 0 auto; }
+            .xedl-picker .xedl-media-more[hidden] { display: none; }
             .xedl-tools .xedl-btn { padding: 7px 8px; border-radius: 9px; color: var(--xedl-focus); }
             .xedl-media-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
             .xedl-modal-card-wide .xedl-media-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); }
-            .xedl-media-card { position: relative; border: 1px solid rgba(83, 100, 113, 0.24); border-radius: 18px; overflow: hidden; background: rgba(0, 0, 0, 0.03); min-height: 160px; }
+            .xedl-media-card { position: relative; border-radius: 16px; overflow: hidden; background: var(--xedl-control); min-height: 160px; }
+            .xedl-modal-card-wide .xedl-media-card { content-visibility: auto; contain-intrinsic-block-size: auto 160px; }
             .xedl-media-card label { display: block; cursor: pointer; height: 100%; user-select: none; -webkit-user-select: none; }
-            .xedl-media-card input { position: absolute; top: 12px; left: 12px; width: 18px; height: 18px; margin: 0; z-index: 2; }
+            .xedl-media-card input { appearance: none; box-sizing: border-box; position: absolute; top: 10px; left: 10px; width: 22px; height: 22px;
+                margin: 0; z-index: 2; background: rgb(15 20 25 / 36%); border: 2px solid #fff; border-radius: 50%; cursor: pointer; }
+            .xedl-media-card input:checked { background: var(--xedl-blue); border-color: var(--xedl-blue); }
+            .xedl-media-card input:checked::after { content: ""; position: absolute; width: 9px; height: 5px; left: 4px; top: 4px;
+                transform: rotate(-45deg); border: solid #fff; border-width: 0 0 2px 2px; }
+            .xedl-media-card input:focus-visible { outline: 2px solid white; outline-offset: -2px; }
+            @media (forced-colors: active) {
+                .xedl-media-card input { appearance: auto; }
+                .xedl-media-card input:checked::after { display: none; }
+                .xedl-transfer progress { appearance: auto; -webkit-appearance: auto; }
+            }
             .xedl-media-thumb { position: absolute; inset: 0; }
             .xedl-media-thumb img { width: 100%; height: 100%; object-fit: cover; }
-            .xedl-media-thumb::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 30%, rgba(10,15,20,0.86) 100%); }
-            .xedl-media-meta { position: absolute; left: 0; right: 0; bottom: 0; display: grid; gap: 4px; padding: 14px 14px 12px; color: #fff; z-index: 1; }
-            .xedl-media-title { font-size: 13px; font-weight: 700; }
-            .xedl-media-desc { font-size: 12px; line-height: 1.4; opacity: 0.92; }
+            .xedl-media-thumb::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(0 0 0 / 12%), transparent 30%); }
+            .xedl-media-meta { position: absolute; inset: auto 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px;
+                padding: 26px 12px 10px; color: #fff; background: linear-gradient(transparent, rgb(0 0 0 / 72%)); z-index: 1; }
+            .xedl-media-title { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; }
+            .xedl-media-title svg { width: 16px; height: 16px; }
+            .xedl-media-desc { margin-inline-start: auto; font-size: 12px; line-height: 1.4; opacity: 0.92; }
             .xedl-media-chip { position: absolute; top: 10px; right: 10px; z-index: 2; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 5px 8px; background: rgba(15, 20, 25, 0.75); color: #fff; }
             .xedl-media-card.xedl-no-preview { min-height: 120px; }
             .xedl-media-card.xedl-no-preview .xedl-media-thumb { background: #354552; }
@@ -738,30 +836,50 @@ SOFTWARE.
             .xedl-btn-primary { background: linear-gradient(165deg, var(--xedl-glint), transparent 36%), var(--xedl-action); color: var(--xedl-on-action); box-shadow: 0 1px 2px var(--xedl-shadow); }
             .xedl-btn-secondary { background: transparent; border-color: var(--xedl-border); color: inherit; }
             .xedl-btn-ghost { background: transparent; color: var(--xedl-muted); }
-            .xedl-media-card:has(:focus-visible) { outline: 3px solid var(--xedl-focus); outline-offset: -3px; }
+            .xedl-media-card:has(:focus-visible) { outline: 3px solid var(--xedl-blue); outline-offset: -3px; }
             .xedl-media-card:has(input:not(:checked)) .xedl-media-thumb img { opacity: .52; }
             @media (max-height: 500px) { .xedl-modal-card.xedl-picker { display: block; overflow-y: auto; } }
             @media (max-width: 600px) {
                 .xedl-modal-card { padding: 18px; border-radius: 20px; }
                 .xedl-history-filters { flex-wrap: wrap; }
                 .xedl-history-search { order: 1; flex-basis: 100%; margin: 4px 0 0; font-size: 16px; }
+                .xedl-field textarea { font-size: 16px; }
+                .xedl-modal-card .xedl-field .xedl-preview { font-size: 13px; }
+                .xedl-media-desc, .xedl-history-meta, .xedl-history-note, .xedl-history-state,
+                .xedl-tokens button, .xedl-media-chip { font-size: 13px; }
                 .xedl-picker .xedl-media-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
                 .xedl-picker .xedl-media-card { min-height: 134px; border-radius: 14px; }
-                .xedl-media-meta { padding: 9px; }
-                .xedl-media-chip { top: 40px; left: 9px; right: auto; padding: 3px 6px; }
+                .xedl-media-meta { padding: 22px 9px 8px; }
+                .xedl-media-chip { top: 10px; right: 8px; padding: 3px 6px; }
+                .xedl-modal-card-wide .xedl-media-card { contain-intrinsic-block-size: auto 134px; }
+                .xedl-picker .xedl-actions { gap: 8px; }
+                .xedl-picker .xedl-check { font-size: 13px; gap: 7px; }
+                .xedl-picker .xedl-tools { gap: 4px 8px; }
+                .xedl-modal-card h2 { font-size: 18px; }
                 .xedl-picker .xedl-actions-group { justify-content: flex-end; }
                 .xedl-picker .xedl-btn { padding-inline: 10px; }
                 .xedl-picker .xedl-tools .xedl-btn { padding-inline: 7px; }
                 .xedl-batch-floating-wrap { left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); }
             }
+            @media (max-width: 370px) {
+                #${MODAL_ID} { padding: 12px; }
+                .xedl-picker .xedl-btn-primary { font-size: 13px; gap: 5px; }
+                .xedl-picker .xedl-check { gap: 5px; }
+                .xedl-picker .xedl-media-card { min-height: 116px; }
+                .xedl-modal-card-wide .xedl-media-card { contain-intrinsic-block-size: auto 116px; }
+                .xedl-picker:lang(en) .xedl-media-chip { top: 38px; left: 9px; right: auto; }
+            }
             @media (prefers-reduced-motion: reduce) {
                 .xedl-button, .xedl-floating-button, .xedl-btn, .xedl-toast, .xedl-dl-arrow { transition: none; }
-                .xedl-spin-arc, .xedl-loading-arrow, [data-state-enter="done"], [data-state-enter="partial"], [data-state-enter="failed"], [data-state-enter="done"]::after { animation: none; }
+                .xedl-transfer progress:indeterminate { --xedl-wait: none; }
+                .xedl-toast, .xedl-toast button, .xedl-spin-arc, .xedl-loading-arrow,
+                [data-state-enter="done"], [data-state-enter="partial"], [data-state-enter="failed"] { animation: none; transition: none; }
                 .xedl-modal-card, #${SCRIPT_ID}-menu, [data-state-enter] .xedl-icon svg { animation-name: xedl-fade; }
                 :is([data-state-enter="done"], [data-state-enter="partial"]) .xedl-check-path { stroke-dasharray: none; stroke-dashoffset: 0; animation: none; }
             }
             @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
                 .xedl-modal-card, .xedl-floating-button, #${SCRIPT_ID}-menu { background: var(--xedl-pane); -webkit-backdrop-filter: none; backdrop-filter: none; }
+                .xedl-toast { background: var(--xedl-pane); }
                 .xedl-toast, #${MODAL_ID}::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
             }
         `;
@@ -773,91 +891,188 @@ SOFTWARE.
         if (container) return container;
         container = document.createElement('div');
         container.id = TOAST_CONTAINER_ID;
+        container.lang = getLangCode();
+        container.setAttribute('role', 'region');
+        container.setAttribute('aria-label', t('toast.region'));
+        if (typeof container.showPopover === 'function') container.setAttribute('popover', 'manual');
         document.body.appendChild(container);
         return container;
     }
 
-    function showToast(message, duration = 2400) {
+    function syncNotices() {
+        const container = document.getElementById(TOAST_CONTAINER_ID);
+        if (!container) return;
+        const visible = !document.getElementById(MODAL_ID)?.open && !!container.childElementCount;
+        if (container.hasAttribute('popover')) {
+            if (visible && !container.matches(':popover-open')) container.showPopover();
+            else if (!visible) container.hidePopover();
+        } else {
+            container.hidden = !visible;
+        }
+        for (const notice of container.children) notice.dispatchEvent(new Event('xedl-visibility'));
+    }
+
+    function iconSvg(name) {
+        return `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${BUTTON_ICONS[name]}</svg>`;
+    }
+
+    function showToast(message, duration = 2400, kind = 'info', { trigger, description, handle } = {}) {
         ensureStyles();
         const container = ensureToastContainer();
         const toast = document.createElement('div');
-        toast.lang = getLangCode();
         toast.className = 'xedl-toast';
-        const status = document.createElement('span');
-        status.setAttribute('role', 'status');
-        status.textContent = message;
-        toast.appendChild(status);
-        container.appendChild(toast);
-        const frame = requestAnimationFrame(() => toast.classList.add('xedl-visible'));
-        let timer = null;
-        let meter, detail;
-
+        toast.innerHTML = `
+            <div class="xedl-toast-head">
+                <span class="xedl-toast-icon" aria-hidden="true"></span>
+                <span class="xedl-toast-title"></span>
+                <span class="xedl-toast-source"></span>
+                <button type="button" class="xedl-toast-close" aria-label="${t('activity.close')}" hidden>
+                    ${iconSvg('close')}
+                </button>
+            </div>
+            <span class="xedl-announcement" role="status"></span>
+            <div class="xedl-toast-detail"></div>
+            <div class="xedl-toast-actions"></div>`;
+        const head = toast.querySelector('.xedl-toast-head');
+        const title = head.querySelector('.xedl-toast-title');
+        const source = head.querySelector('.xedl-toast-source');
+        const icon = head.querySelector('.xedl-toast-icon');
+        const close = head.querySelector('button');
+        const detail = toast.querySelector('.xedl-toast-detail');
+        const actions = toast.querySelector('.xedl-toast-actions');
+        const returnTo = trigger || document.activeElement;
+        let timer, deadline, remaining = 0;
+        let frame, meter, metrics, amount, percent, latest;
+        let hovering = false;
+        let announced = false;
+        function schedule() {
+            if (timer) {
+                clearTimeout(timer);
+                timer = null;
+                remaining = Math.max(1, deadline - performance.now());
+            }
+            if (document.getElementById(MODAL_ID)?.open || document.hidden) return;
+            if (!announced && remaining) {
+                announced = true;
+                const text = [title.textContent, detail.textContent].filter(Boolean).join(' ');
+                if (typeof toast.ariaNotify === 'function') toast.ariaNotify(text);
+                else {
+                    const live = toast.querySelector('[role="status"]');
+                    live.textContent = text;
+                }
+            }
+            if (!remaining || hovering || toast.matches(':focus-within')) return;
+            deadline = performance.now() + remaining;
+            timer = setTimeout(api.close, remaining);
+        }
+        function paint() {
+            frame = null;
+            const { index, total, loaded, bytes } = latest;
+            const message = getProgressMessage(index + 1, total);
+            if (title.textContent !== message) {
+                title.textContent = message;
+                meter.setAttribute('aria-label', message);
+            }
+            const known = bytes > 0 && bytes >= loaded;
+            if (known) {
+                if (meter.max !== bytes) meter.max = bytes;
+                if (!meter.hasAttribute('value') || meter.value !== loaded) meter.value = loaded;
+            } else {
+                meter.removeAttribute('value');
+            }
+            const text = known ? `${formatBytes(loaded)} / ${formatBytes(bytes)}`
+                : loaded ? formatBytes(loaded) : t('toast.waiting');
+            const ratio = known ? Math.floor(loaded / bytes * 100) + '%' : '';
+            if (amount.textContent !== text) amount.textContent = text;
+            if (percent.textContent !== ratio) percent.textContent = ratio;
+        }
+        function stopProgress() {
+            if (frame != null) cancelAnimationFrame(frame);
+            frame = null;
+            if (!meter) return;
+            toast.classList.remove('xedl-transfer');
+            meter.remove();
+            metrics.remove();
+            meter = null;
+        }
         const api = {
-            action(label, handler, className = '') {
+            action(label, handler, iconName, primary = false) {
                 const button = document.createElement('button');
                 button.type = 'button';
-                button.className = className ? `xedl-toast-action ${className}` : 'xedl-toast-action';
-                button.textContent = label;
-                button.onclick = () => { if (handler() !== false) button.disabled = true; };
-                toast.appendChild(button);
+                button.className = 'xedl-toast-action';
+                if (primary) button.classList.add('xedl-primary');
+                if (iconName) button.innerHTML = iconSvg(iconName);
+                if (iconName === 'stop' || iconName === 'history') {
+                    button.classList.add('xedl-icon-only');
+                    button.setAttribute('aria-label', label);
+                    button.title = label;
+                } else {
+                    button.append(label);
+                }
+                if (iconName === 'stop') button.classList.add('xedl-cancel');
+                if (iconName === 'history') button.classList.add('xedl-history');
+                button.onclick = handler;
+                (iconName === 'stop' ? head : actions).appendChild(button);
             },
             transfer(index, total, loaded = 0, bytes = 0) {
                 if (!meter) {
                     toast.classList.add('xedl-transfer');
-                    status.removeAttribute('role');
-                    detail = document.createElement('small');
                     meter = document.createElement('progress');
-                    toast.append(detail, meter);
+                    metrics = document.createElement('div');
+                    metrics.className = 'xedl-toast-metrics';
+                    amount = document.createElement('span');
+                    percent = document.createElement('span');
+                    percent.className = 'xedl-toast-percent';
+                    metrics.append(amount, percent);
+                    toast.append(meter, metrics);
                 }
-                const message = getProgressMessage(index + 1, total);
-                if (status.textContent !== message) {
-                    status.textContent = message;
-                    meter.setAttribute('aria-label', message);
-                }
-                const known = bytes > 0 && bytes >= loaded;
-                if (known) {
-                    meter.max = bytes;
-                    meter.value = loaded;
-                } else {
-                    meter.removeAttribute('value');
-                }
-                const text = known ? `${formatBytes(loaded)} / ${formatBytes(bytes)}   (${Math.floor(loaded / bytes * 100)}%)`
-                    : loaded ? formatBytes(loaded) : (getLangCode() === 'zh-CN' ? '等待响应…' : 'Waiting for data…');
-                if (detail.textContent !== text) detail.textContent = text;
+                latest = { index, total, loaded, bytes };
+                if (frame == null) frame = requestAnimationFrame(paint);
             },
-            update(nextMessage, nextDuration = duration) {
-                if (meter) {
-                    meter.remove();
-                    detail.remove();
-                    meter = null;
-                    toast.classList.remove('xedl-transfer');
-                }
-                if (status.textContent !== nextMessage) status.textContent = nextMessage;
-                if (timer) {
-                    window.clearTimeout(timer);
-                    timer = null;
-                }
-                if (nextDuration > 0) {
-                    timer = window.setTimeout(() => api.close(), nextDuration);
-                }
+            update(nextMessage) {
+                stopProgress();
+                if (title.textContent !== nextMessage) title.textContent = nextMessage;
+            },
+            show(text, stateName, timeout, description = '', handle = '') {
+                if (timer) clearTimeout(timer);
+                timer = null;
+                remaining = timeout;
+                announced = false;
+                api.update(text);
+                toast.dataset.state = stateName;
+                icon.innerHTML = iconSvg(stateName === 'loading' ? 'idle' : stateName);
+                source.textContent = handle ? '@' + handle : '';
+                source.title = source.textContent;
+                detail.textContent = description;
+                close.hidden = !timeout;
+                const cancel = head.querySelector('.xedl-cancel');
+                if (cancel?.matches(':focus-visible') && !close.hidden) close.focus({ preventScroll: true });
+                cancel?.remove();
+                actions.replaceChildren();
+                schedule();
             },
             close() {
-                cancelAnimationFrame(frame);
-                toast.inert = true;
-                toast.setAttribute('aria-hidden', 'true');
-                if (timer) {
-                    window.clearTimeout(timer);
-                    timer = null;
-                }
-                toast.classList.remove('xedl-visible');
-                window.setTimeout(() => toast.remove(), 180);
+                clearTimeout(timer);
+                stopProgress();
+                document.removeEventListener('visibilitychange', schedule);
+                const focused = toast.contains(document.activeElement);
+                toast.remove();
+                if (!container.childElementCount) container.remove();
+                if (focused && returnTo?.isConnected) returnTo.focus({ preventScroll: true });
             }
         };
-
-        if (duration > 0) {
-            timer = window.setTimeout(() => api.close(), duration);
-        }
-
+        close.onclick = api.close;
+        toast.addEventListener('pointerenter', event => {
+            if (event.pointerType === 'mouse') { hovering = true; schedule(); }
+        });
+        toast.addEventListener('pointerleave', () => { hovering = false; schedule(); });
+        toast.addEventListener('focusin', schedule);
+        toast.addEventListener('focusout', () => queueMicrotask(() => { if (toast.isConnected) schedule(); }));
+        toast.addEventListener('xedl-visibility', schedule);
+        document.addEventListener('visibilitychange', schedule);
+        container.prepend(toast);
+        syncNotices();
+        api.show(message, kind, duration, description, handle);
         return api;
     }
 
@@ -950,34 +1165,56 @@ SOFTWARE.
     }
 
     async function markHistory(context, items, knownMedia) {
-        if (!state.config.rememberHistory || !context?.postId || !items.length) return;
-        function merge(previous) {
-            const keys = new Set([...(previous?.mediaKeys || []), ...items.map(mediaKey)]);
-            return { ...previous, ...context, downloadedAt: new Date().toISOString(), mediaCount: keys.size,
-                mediaKeys: [...keys], complete: knownMedia ? knownMedia.every(item => keys.has(mediaKey(item))) : !!previous?.complete };
+        if (!state.config.rememberHistory || !items.length) return;
+        const entries = new Map();
+        const downloadedAt = new Date().toISOString();
+        for (const item of items) {
+            const post = context || profileItemContext(item);
+            if (!post.postId) continue;
+            if (!entries.has(post.postId)) {
+                const cached = state.historyCache.get(post.postId);
+                entries.set(post.postId, { ...cached, ...post, downloadedAt, mediaKeys: [...(cached?.mediaKeys || [])] });
+            }
+            const entry = entries.get(post.postId);
+            const key = mediaKey(item);
+            if (!entry.mediaKeys.includes(key)) entry.mediaKeys.push(key);
         }
-        const entry = merge(state.historyCache.get(context.postId));
-        state.historyCache.set(context.postId, entry);
+        function merge(entry, stored) {
+            const keys = new Set([...entry.mediaKeys, ...(stored?.mediaKeys || [])]);
+            const complete = knownMedia ? knownMedia.every(item => keys.has(mediaKey(item))) : !!(stored?.complete || entry.complete);
+            return { ...entry, mediaCount: keys.size, mediaKeys: [...keys], complete };
+        }
+        for (const [id, entry] of entries) {
+            const updated = merge(entry);
+            entries.set(id, updated);
+            state.historyCache.set(id, updated);
+        }
         try {
             const db = await openDB();
+            if (!state.config.rememberHistory) return;
             await new Promise((resolve, reject) => {
                 const tx = db.transaction(STORE_NAME, 'readwrite');
                 const store = tx.objectStore(STORE_NAME);
-                const read = store.get(context.postId);
-                let updated;
-                read.onsuccess = () => {
-                    updated = merge({ ...entry, mediaKeys: [...entry.mediaKeys, ...(read.result?.mediaKeys || [])],
-                        complete: entry.complete || read.result?.complete });
-                    store.put(updated);
-                };
+                const updates = [];
+                for (const [id, entry] of entries) {
+                    const read = store.get(id);
+                    read.onsuccess = () => {
+                        const updated = merge(entry, read.result);
+                        store.put(updated);
+                        updates.push(updated);
+                    };
+                }
                 tx.oncomplete = () => {
-                    if (state.historyCache.get(context.postId) === entry) state.historyCache.set(context.postId, updated);
+                    for (const updated of updates) {
+                        const id = updated.postId;
+                        if (state.historyCache.get(id) === entries.get(id)) state.historyCache.set(id, updated);
+                    }
                     resolve();
                 };
                 tx.onabort = () => reject(tx.error);
             });
         } catch (error) {
-            if (!state.historyWarningShown) showToast(t('toast.historyFailed'));
+            if (!state.historyWarningShown) showToast(t('toast.historyFailed'), 6500, 'failed');
             state.historyWarningShown = true;
             console.warn(SCRIPT_ID, error);
         }
@@ -994,10 +1231,10 @@ SOFTWARE.
             });
             state.historyCache.clear();
             processAll();
-            showToast(t('toast.historyCleared'));
+            showToast(t('toast.historyCleared'), 2400, 'done');
         } catch (error) {
             console.warn(SCRIPT_ID, error);
-            showToast(t('toast.historyFailed'));
+            showToast(t('toast.historyFailed'), 6500, 'failed');
         }
     }
 
@@ -1541,7 +1778,7 @@ SOFTWARE.
         while (!job.cancelled && getProfileMediaRouteUserId().toLowerCase() === job.profile) {
             const previousCount = targets.size;
             for (const item of collectVisibleBatchMediaItems(job.profile)) targets.set(mediaKey(item), item);
-            progressToast.update(getBatchCollectMessage(targets.size), 0);
+            progressToast.update(getBatchCollectMessage(targets.size));
             stableRounds = targets.size > previousCount ? 0 : stableRounds + 1;
             if (job.finish || stableRounds >= BATCH_SCROLL_IDLE_LIMIT) return Array.from(targets.values());
             window.scrollBy(0, window.innerHeight);
@@ -1688,7 +1925,7 @@ SOFTWARE.
         let firstError;
         async function flush(split) {
             const suffix = split || part > 1 ? '-part-' + String(part).padStart(2, '0') : '';
-            progress.update(getPackingMessage(files.length), 0);
+            progress.update(getPackingMessage(files.length));
             try {
                 await downloadAsZip(files, archiveName.replace(/\.zip$/i, suffix + '.zip'), signal);
             } catch (error) {
@@ -1772,7 +2009,9 @@ SOFTWARE.
             dismiss();
         });
         modal.addEventListener('xedl-dismiss', dismiss);
+        modal.addEventListener('close', syncNotices, { once: true });
         modal.showModal();
+        syncNotices();
     }
 
     function historySourcePath(entry) {
@@ -1791,8 +2030,11 @@ SOFTWARE.
         const status = t(`activity.${failed ? 'failedStatus' : entry.complete === false ? 'partial' : 'complete'}`);
         const time = new Date(entry.downloadedAt);
         const timeText = Number.isFinite(time.valueOf()) ? formatter.format(time) : '';
+        const reason = failed && entry.stage === 'transfer' && [401, 403, 404, 429].includes(entry.status)
+            ? getErrorMessage(`Media request failed with status ${entry.status}`)
+            : failed ? t(`activity.${entry.reason}`) + (entry.status ? ` (${entry.status})` : '') : '';
         const detail = failed ? [
-            `${t(`activity.${entry.stage}`)}: ${t(`activity.${entry.reason}`)}${entry.status ? ` (${entry.status})` : ''}`,
+            `${t(`activity.${entry.stage}`)}: ${reason}`,
             entry.failedCount > 1 ? `${entry.failedCount} ${t('activity.skipped')}` : ''
         ].filter(Boolean).join(' / ') : entry.mediaCount ? `${entry.mediaCount} ${t('activity.files')}` : '';
         const row = document.createElement('li');
@@ -1802,7 +2044,7 @@ SOFTWARE.
             <span class="xedl-history-subject">${escapeHtml(subject)}</span>
             <span class="xedl-history-state" ${failed ? 'data-failed' : ''}>${escapeHtml(status)}</span>
             <p class="xedl-history-meta">${escapeHtml(timeText)}${timeText && detail ? ' / ' : ''}<span>${escapeHtml(detail)}</span></p>
-            ${path ? `<a class="xedl-history-link" href="${escapeHtml(path)}">${t(entry.batch ? 'activity.profile' : 'activity.original')}</a>` : ''}`;
+            ${path ? `<a class="xedl-history-link" href="${escapeHtml(path)}">${t(entry.batch ? 'activity.profile' : 'activity.original')}${iconSvg('open')}</a>` : ''}`;
         return row;
     }
 
@@ -1816,7 +2058,7 @@ SOFTWARE.
             <div class="xedl-modal-card xedl-history-card">
                 <header class="xedl-history-head">
                     <h2 id="${MODAL_ID}-title" tabindex="-1" autofocus>${t('activity.title')}</h2>
-                    <button type="button" class="xedl-history-control" data-close>${t('activity.close')}</button>
+                    <button type="button" class="xedl-dismiss" data-close aria-label="${t('activity.close')}">${iconSvg('close')}</button>
                 </header>
                 <div class="xedl-history-filters" role="group" aria-label="${t('activity.title')}">
                     <button type="button" class="xedl-history-control" data-filter="all" aria-pressed="${filter === 'all'}">${t('activity.all')}</button>
@@ -1892,13 +2134,13 @@ SOFTWARE.
     function addDownloadHistoryAction(toast, recording) {
         if (state.config.rememberHistory) toast.action(t('activity.detailsLink'), async () => {
             await recording;
-            toast.close();
             openDownloadHistory('failed');
-        }, 'xedl-history-action');
+        }, 'history');
     }
 
     function showDownloadFailure(error, recording) {
-        addDownloadHistoryAction(showToast(`${t('toast.downloadFailedReason')} ${getErrorMessage(error)}`, 6500), recording);
+        const toast = showToast(t('toast.failed'), 6500, 'failed', { description: getErrorMessage(error) });
+        addDownloadHistoryAction(toast, recording);
     }
 
     function openMediaPicker(context, items, options = {}) {
@@ -1912,22 +2154,27 @@ SOFTWARE.
             const savedCount = savedItems.size;
             const progress = savedCount ? `${getLangCode() === 'zh-CN' ? '已下载' : 'Downloaded'} ${savedCount}/${items.length}` : '';
             const titleText = getPickerText(namespace, 'title');
-            const summary = [options.statsText, progress].filter(Boolean).join(' / ');
 
             const modal = document.createElement('dialog');
             modal.id = MODAL_ID;
 
             modal.innerHTML = `
                 <div class="xedl-modal-card xedl-picker${options.wide ? ' xedl-modal-card-wide' : ''}">
-                    <h2 id="${MODAL_ID}-title" tabindex="-1" autofocus>${escapeHtml(titleText)}</h2>
-                    ${summary ? `<div class="xedl-hint">${escapeHtml(summary)}</div>` : ''}
-                    <div class="xedl-tools"></div>
+                    <div class="xedl-title-row">
+                        <h2 id="${MODAL_ID}-title" tabindex="-1" autofocus>${escapeHtml(titleText)}</h2>
+                        <button type="button" class="xedl-dismiss" id="${MODAL_ID}-cancel" aria-label="${escapeHtml(cancelText)}">${iconSvg('close')}</button>
+                    </div>
+                    ${options.statsText ? `<div class="xedl-hint">${escapeHtml(options.statsText)}</div>` : ''}
+                    <div class="xedl-tools">
+                        <label class="xedl-select-all"><input type="checkbox"><span></span></label>
+                        ${savedCount && savedCount < items.length ? `<button type="button" class="xedl-btn xedl-btn-ghost" data-unsaved>${t('picker.unsaved')}</button>` : ''}
+                        ${progress ? `<span class="xedl-hint">${escapeHtml(progress)}</span>` : ''}
+                    </div>
                     <div class="xedl-media-grid" id="${MODAL_ID}-media" role="group" aria-label="${getPickerText(namespace, 'mediaTitle')}"></div>
                     <div class="xedl-actions">
                         ${context ? `<label class="xedl-check"><input type="checkbox" data-zip> ${t('picker.zip')}</label>` : ''}
                         <div class="xedl-actions-group">
-                            <button type="button" class="xedl-btn xedl-btn-secondary" id="${MODAL_ID}-cancel">${escapeHtml(cancelText)}</button>
-                            <button type="button" class="xedl-btn xedl-btn-primary" id="${MODAL_ID}-confirm">${escapeHtml(confirmText)}</button>
+                            <button type="button" class="xedl-btn xedl-btn-primary" id="${MODAL_ID}-confirm">${iconSvg('idle')}<span></span></button>
                         </div>
                     </div>
                 </div>
@@ -1936,9 +2183,17 @@ SOFTWARE.
             const mediaContainer = modal.querySelector(`#${MODAL_ID}-media`);
             const tools = modal.querySelector('.xedl-tools');
             const zip = modal.querySelector('[data-zip]');
-            if (zip) zip.checked = isMobile && state.config.zipOnMobile;
+            let zipPreferred = isMobile && state.config.zipOnMobile;
             const inputs = [];
-            items.forEach((item, index) => {
+            const selected = items.map(item => savedCount === items.length || !savedItems.has(item));
+            const all = tools.querySelector('input');
+            const allLabel = tools.querySelector('span');
+            const more = document.createElement('button');
+            more.type = 'button';
+            more.className = 'xedl-btn xedl-btn-ghost xedl-media-more';
+            more.textContent = t('activity.more');
+            mediaContainer.appendChild(more);
+            function createCard(item, index) {
                 const meta = describeMediaItem(item, index);
                 const previewUrl = getMediaPreviewUrl(item);
                 const saved = savedItems.has(item);
@@ -1949,8 +2204,9 @@ SOFTWARE.
                 const label = document.createElement('label');
                 const input = document.createElement('input');
                 input.type = 'checkbox';
+                input.setAttribute('aria-label', [meta.title, meta.detail, saved && t('button.done')].filter(Boolean).join(', '));
                 input.dataset.mediaIndex = String(index);
-                input.checked = savedCount === items.length || !saved;
+                input.checked = selected[index];
                 inputs.push(input);
 
                 const thumb = document.createElement('div');
@@ -1970,14 +2226,17 @@ SOFTWARE.
 
                 const titleNode = document.createElement('div');
                 titleNode.className = 'xedl-media-title';
-                titleNode.textContent = meta.title;
-
-                const descNode = document.createElement('div');
-                descNode.className = 'xedl-media-desc';
-                descNode.textContent = meta.detail;
+                titleNode.innerHTML = iconSvg(item.typeLabel === 'video' || item.typeLabel === 'gif' ? item.typeLabel : 'photo');
+                titleNode.append(String(index + 1));
+                titleNode.title = meta.title;
 
                 metaNode.appendChild(titleNode);
-                if (meta.detail) metaNode.appendChild(descNode);
+                if (meta.detail) {
+                    const descNode = document.createElement('div');
+                    descNode.className = 'xedl-media-desc';
+                    descNode.textContent = meta.detail;
+                    metaNode.appendChild(descNode);
+                }
                 label.appendChild(input);
                 label.appendChild(thumb);
                 if (saved) {
@@ -1988,66 +2247,90 @@ SOFTWARE.
                 }
                 label.appendChild(metaNode);
                 card.appendChild(label);
-                mediaContainer.appendChild(card);
-            });
+                return card;
+            }
+
+            let observer;
+            function appendCards() {
+                const cards = document.createDocumentFragment();
+                const end = Math.min(inputs.length + 48, items.length);
+                for (let i = inputs.length; i < end; i++) cards.appendChild(createCard(items[i], i));
+                mediaContainer.insertBefore(cards, more);
+                more.hidden = end === items.length;
+                if (more.hidden) observer?.disconnect();
+            }
+            appendCards();
+            if (!more.hidden) {
+                more.addEventListener('click', () => {
+                    const next = inputs.length;
+                    appendCards();
+                    inputs[next].focus();
+                });
+                if (typeof IntersectionObserver === 'function') {
+                    observer = new IntersectionObserver(entries => {
+                        if (entries.some(entry => entry.isIntersecting) && modal.isConnected && !more.matches(':focus')) appendCards();
+                    }, { root: mediaContainer, rootMargin: '300px' });
+                    observer.observe(more);
+                }
+            }
 
             const confirmButton = modal.querySelector(`#${MODAL_ID}-confirm`);
+            const confirmLabel = confirmButton.querySelector('span');
             let selectedCount = savedCount === items.length ? items.length : items.length - savedCount;
             function updateSelection() {
                 confirmButton.disabled = selectedCount === 0;
-                if (zip) zip.disabled = selectedCount < 2;
-                const label = zip?.checked && !zip.disabled ? getPickerText('batchPicker', 'confirm') : confirmText;
-                confirmButton.textContent = `${label} (${selectedCount})`;
+                all.checked = selectedCount === items.length;
+                all.indeterminate = selectedCount > 0 && !all.checked;
+                allLabel.textContent = t('picker.selectAll');
+                all.title = t(all.checked ? 'picker.clearAll' : 'picker.selectAll');
+                if (zip) {
+                    zip.disabled = selectedCount < 2;
+                    zip.checked = zipPreferred && !zip.disabled;
+                }
+                const label = zip?.checked ? getPickerText('batchPicker', 'confirm') : confirmText;
+                confirmLabel.textContent = `${label} (${selectedCount})`;
             }
-            zip?.addEventListener('change', updateSelection);
+            zip?.addEventListener('change', () => {
+                zipPreferred = zip.checked;
+                updateSelection();
+            });
             updateSelection();
             let lastIndex = null;
+            function select(index, checked) {
+                if (selected[index] === checked) return;
+                selected[index] = checked;
+                if (inputs[index]) inputs[index].checked = checked;
+                selectedCount += checked ? 1 : -1;
+            }
             mediaContainer.addEventListener('click', event => {
                 const input = event.target.closest('label')?.control;
                 if (!input) return;
                 const index = Number(input.dataset.mediaIndex);
-                if (event.shiftKey && lastIndex !== null && input !== event.target) {
-                    event.preventDefault();
-                    input.focus({ preventScroll: true });
-                    input.checked = !input.checked;
-                    selectedCount += input.checked ? 1 : -1;
+                if (event.shiftKey && lastIndex !== null) {
+                    if (input !== event.target) {
+                        event.preventDefault();
+                        input.focus({ preventScroll: true });
+                        input.checked = !input.checked;
+                    }
+                    for (let i = Math.min(lastIndex, index); i <= Math.max(lastIndex, index); i++) select(i, input.checked);
                 } else if (input !== event.target) {
                     return;
-                }
-                if (event.shiftKey && lastIndex !== null) {
-                    for (let i = Math.min(lastIndex, index); i <= Math.max(lastIndex, index); i++) {
-                        if (inputs[i].checked === input.checked) continue;
-                        inputs[i].checked = input.checked;
-                        selectedCount += inputs[i].checked ? 1 : -1;
-                    }
-                    updateSelection();
+                } else {
+                    select(index, input.checked);
                 }
                 lastIndex = index;
-            });
-            mediaContainer.addEventListener('change', event => {
-                if (!event.target.matches('input[type="checkbox"]')) return;
-                selectedCount += event.target.checked ? 1 : -1;
                 updateSelection();
             });
-            for (const key of ['selectAll', 'clearAll', 'unsaved']) {
-                if (key === 'unsaved' && (!savedCount || savedCount === items.length)) continue;
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.className = 'xedl-btn xedl-btn-ghost';
-                button.textContent = t(`picker.${key}`);
-                button.addEventListener('click', () => {
-                    lastIndex = null;
-                    selectedCount = 0;
-                    inputs.forEach((input, i) => {
-                        input.checked = key === 'selectAll' || (key === 'unsaved' && !savedItems.has(items[i]));
-                        if (input.checked) selectedCount++;
-                    });
-                    updateSelection();
-                });
-                tools.appendChild(button);
+            function selectGroup(unsaved) {
+                lastIndex = null;
+                for (let i = 0; i < items.length; i++) select(i, unsaved ? !savedItems.has(items[i]) : all.checked);
+                updateSelection();
             }
+            all.addEventListener('change', () => selectGroup(false));
+            tools.querySelector('[data-unsaved]')?.addEventListener('click', () => selectGroup(true));
 
             function closePicker(result) {
+                observer?.disconnect();
                 modal.close();
                 modal.remove();
                 resolve(result);
@@ -2057,14 +2340,15 @@ SOFTWARE.
 
             modal.querySelector(`#${MODAL_ID}-cancel`).addEventListener('click', () => closePicker(null));
             confirmButton.addEventListener('click', () => {
-                const selected = items.filter((_, i) => inputs[i].checked);
-                closePicker({ items: selected, zip: !zip || (zip.checked && selected.length > 1) });
+                const picked = items.filter((_, i) => selected[i]);
+                closePicker({ items: picked, zip: !zip || (zip.checked && picked.length > 1) });
             });
         });
     }
 
     function getProgressMessage(current, total) {
-        return getLangCode() === 'zh-CN' ? `正在下载 ${current}/${total}` : `Downloading ${current}/${total}`;
+        const text = getLangCode() === 'zh-CN' ? '正在下载' : 'Downloading';
+        return total > 1 ? `${text} ${current}/${total}` : text;
     }
 
     function getPackingMessage(total) {
@@ -2077,6 +2361,17 @@ SOFTWARE.
     }
 
     const BUTTON_ICONS = {
+        photo: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.35"/><path d="m4 18 5-5 3 3 4-5 5 5"/>',
+        video: '<path fill="currentColor" stroke="none" d="M6 4.8a1.5 1.5 0 0 1 2.25-1.3l12 7.2a1.5 1.5 0 0 1 0 2.6l-12 7.2A1.5 1.5 0 0 1 6 19.2Z"/>',
+        gif: '<rect x="1.5" y="4" width="21" height="16" rx="3"/><path d="M9 9H5.5v6H9v-3H8m4-3v6m3.5 0V9H19m-3.5 3h2.75"/>',
+        close: '<path d="m6 6 12 12M6 18 18 6"/>',
+        open: '<path d="M6 18 18 6M7 6h11v11"/>',
+        stop: '<rect x="5.5" y="5.5" width="13" height="13" rx="2.5" stroke="none" fill="currentColor"/>',
+        history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
+        retry: '<path d="M20.5 10a8.5 8.5 0 1 0-1.1 6M20.5 4v6h-6"/>',
+        grid: '<rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.4"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.4"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.4"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.4"/>',
+        info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5h.01"/>',
+        cancelled: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>',
         idle: '<path class="xedl-dl-tray" d="M4.75 15.75v1.75a2 2 0 0 0 2 2h10.5a2 2 0 0 0 2-2v-1.75"/><g class="xedl-dl-arrow"><path d="M12 4.25v9.75"/><path d="m8.25 10.5 3.75 3.75 3.75-3.75"/></g>',
         loading: '<circle cx="12" cy="12" r="8.25" opacity="0.22"/><circle class="xedl-spin-arc" cx="12" cy="12" r="8.25" pathLength="100" stroke-dasharray="30 70"/><g class="xedl-loading-arrow"><path d="M12 8.25v6.5"/><path d="m9.5 12.25 2.5 2.5 2.5-2.5"/></g>',
         done: '<path class="xedl-check-path" pathLength="1" d="m5.5 12.5 4.25 4.25 8.75-9.25"/>',
@@ -2106,7 +2401,7 @@ SOFTWARE.
         const label = button.querySelector('.xedl-label');
         if (!iconWrap) return;
 
-        iconWrap.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${BUTTON_ICONS[stateName] || BUTTON_ICONS.idle}</svg>`;
+        iconWrap.innerHTML = iconSvg(stateName);
         button.setAttribute('aria-busy', String(stateName === 'loading'));
         const text = getButtonStateText(namespace, stateName);
         if (label) label.textContent = text;
@@ -2134,15 +2429,17 @@ SOFTWARE.
 
     async function prepareTweet(context, article) {
         let complete = true;
-        const toast = showToast(t('toast.resolving'), 0);
+        let toast;
+        const delayed = setTimeout(() => { toast = showToast(t('toast.resolving'), 0, 'loading'); }, 200);
         let media;
         try {
             media = await resolveMedia(context, article, error => {
                 complete = false;
-                addDownloadHistoryAction(showToast(t('toast.graphFailed'), 6500), markFailure(context, 'resolve', error));
+                addDownloadHistoryAction(showToast(t('toast.graphFailed'), 6500, 'failed'), markFailure(context, 'resolve', error));
             });
         } finally {
-            toast.close();
+            clearTimeout(delayed);
+            toast?.close();
         }
         if (!media.length) {
             showToast(t('toast.noMedia'));
@@ -2159,16 +2456,16 @@ SOFTWARE.
     }
 
     async function prepareBatch(job) {
-        const toast = showToast(getBatchCollectMessage(0), 0);
+        const toast = showToast(getBatchCollectMessage(0), 0, 'loading', { handle: job.profile });
         job.stop = new AbortController();
         toast.action(getLangCode() === 'zh-CN' ? '结束采集并预览' : 'Finish and preview', () => {
             job.finish = true;
             job.stop.abort();
-        });
+        }, 'grid', true);
         toast.action(t('modal.cancel'), () => {
             job.cancelled = true;
             job.stop.abort();
-        });
+        }, 'stop');
         let items;
         try {
             items = await collectBatchMediaItemsDuringScroll(toast, job);
@@ -2191,9 +2488,7 @@ SOFTWARE.
             items: picked.items,
             archive: buildBatchArchiveName(picked.items),
             names: new Map(picked.items.map((item, index) => [item, buildFilename(profileItemContext(item), item, index, picked.items.length)])),
-            async record(saved) {
-                for (const item of saved) await markHistory(profileItemContext(item), [item]);
-            }
+            record: saved => markHistory(null, saved)
         };
     }
 
@@ -2206,7 +2501,7 @@ SOFTWARE.
             for (const item of saved) remaining.delete(item);
             await plan.record(saved);
         }
-        progress.action(t('modal.cancel'), () => controller.abort());
+        progress.action(t('modal.cancel'), () => controller.abort(), 'stop');
         if (archive) {
             await saveZipParts(items, archive, item => names.get(item), progress, sent, failed, signal);
         } else {
@@ -2224,22 +2519,24 @@ SOFTWARE.
         if (firstError) throw firstError;
     }
 
-    function showRemaining(context, trigger, plan, remaining, error, cancelled) {
+    function showRemaining(context, trigger, plan, remaining, error, cancelled, toast) {
         const sent = plan.items.length - remaining.size;
         const zh = getLangCode() === 'zh-CN';
-        const reason = cancelled ? t('toast.cancelled') : getErrorMessage(error);
-        const summary = zh ? `已提交 ${sent}/${plan.items.length}，${remaining.size} 项${cancelled ? '未提交' : '失败'}`
-            : `${sent}/${plan.items.length} sent, ${remaining.size} ${cancelled ? 'remaining' : 'failed'}`;
-        const toast = showToast(`${summary} — ${reason}`, 15000);
+        const title = cancelled ? t('toast.cancelNotice') : sent
+            ? (zh ? `${remaining.size} 项下载失败` : `${remaining.size} of ${plan.items.length} failed`) : t('toast.failed');
+        const counts = zh ? `已提交 ${sent}/${plan.items.length} 项` : `${sent}/${plan.items.length} sent`;
+        const detail = cancelled ? (zh ? `剩余 ${remaining.size} 项` : `${remaining.size} remaining`)
+            : [sent ? counts : '', getErrorMessage(error)].filter(Boolean).join(zh ? '，' : '. ');
+        toast.show(title, cancelled ? 'cancelled' : 'failed', 15000, detail, context.userId);
         toast.action(t(cancelled ? 'toast.resume' : 'toast.retry'), () => {
             if (context.batch ? state.collection : state.activePosts.has(context.postId)) {
                 showToast(t('toast.busy'));
-                return false;
+                return;
             }
             toast.close();
             const archive = sent && plan.archive ? plan.archive.replace(/(?:-retry)?\.zip$/i, '-retry.zip') : plan.archive;
             runDownload(context, trigger, () => ({ ...plan, archive, items: [...remaining] }));
-        });
+        }, cancelled ? 'idle' : 'retry', true);
         if (!cancelled) {
             const stage = error?.stage || 'transfer';
             addDownloadHistoryAction(toast, markFailure(context, stage, error, remaining.size));
@@ -2249,11 +2546,14 @@ SOFTWARE.
     function updateDownloadButtons(context, outcome) {
         if (context.batch) {
             const button = document.getElementById(BATCH_FLOATING_BUTTON_ID);
-            if (button) setButtonState(button, outcome || getBatchButtonVisualState());
+            if (button) {
+                const sameProfile = getProfileMediaRouteUserId().toLowerCase() === context.userId;
+                setButtonState(button, sameProfile && outcome ? outcome : getBatchButtonVisualState());
+            }
             return;
         }
-        for (const button of document.querySelectorAll('[data-xedl-post]')) {
-            if (button.dataset.xedlPost === context.postId) setButtonState(button, outcome || historyState(context.postId));
+        for (const button of document.querySelectorAll(`[data-xedl-post="${context.postId}"]`)) {
+            setButtonState(button, outcome || historyState(context.postId));
         }
     }
 
@@ -2263,7 +2563,6 @@ SOFTWARE.
         if (context.batch) state.collection = job;
         else state.activePosts.add(context.postId);
         updateDownloadButtons(context, 'loading');
-        if (trigger?.isConnected) setButtonState(trigger, 'loading');
         const controller = new AbortController();
         let plan, remaining, progress;
         let outcome;
@@ -2272,26 +2571,28 @@ SOFTWARE.
             if (!plan) return;
             job.transferring = true;
             remaining = new Set(plan.items);
-            progress = showToast(t('toast.downloading'), 0);
+            progress = showToast(t('toast.downloading'), 0, 'loading', { trigger, handle: context.userId });
             await transferMedia(plan, progress, controller, remaining);
             outcome = context.batch || !state.config.rememberHistory ? 'done' : historyState(context.postId);
-            showToast(t('toast.downloadDone'));
+            progress.show(t('toast.downloadDone'), 'done', 2400, '', context.userId);
         } catch (error) {
             const cancelled = controller.signal.aborted;
             if (!cancelled) outcome = remaining && remaining.size < plan.items.length ? 'partial' : 'failed';
             if (remaining?.size) {
-                showRemaining(context, trigger, plan, remaining, error, cancelled);
+                showRemaining(context, trigger, plan, remaining, error, cancelled, progress);
             } else if (!cancelled) {
                 showDownloadFailure(error, markFailure(context, context.batch ? 'collect' : 'resolve', error));
             }
         } finally {
             controller.abort();
-            progress?.close();
             if (context.batch) state.collection = null;
             else state.activePosts.delete(context.postId);
             updateDownloadButtons(context, outcome);
-            if (trigger?.isConnected) setButtonState(trigger, outcome || (context.batch ? getBatchButtonVisualState() : historyState(context.postId)));
-            if (outcome === 'failed') window.setTimeout(() => scheduleProcess(), 2600);
+            if (outcome === 'failed') window.setTimeout(() => {
+                if (context.batch ? !state.collection : !state.activePosts.has(context.postId)) {
+                    updateDownloadButtons(context);
+                }
+            }, 2600);
             if (context.batch && !job.cancelled && document.activeElement === document.body && trigger.isConnected) {
                 trigger.focus({ preventScroll: true });
             }
@@ -2357,7 +2658,7 @@ SOFTWARE.
             if (restoreFocus && button.isConnected) button.focus({ preventScroll: true });
         }
         for (const [label, icon, action] of [
-            ['history', '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>', () => openDownloadHistory()],
+            ['history', BUTTON_ICONS.history, () => openDownloadHistory()],
             ['settings', '<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.25" fill="var(--xedl-pane)"/><circle cx="15" cy="17" r="2.25" fill="var(--xedl-pane)"/>', settings]
         ]) {
             const item = document.createElement('button');
@@ -2410,6 +2711,7 @@ SOFTWARE.
     }
 
     async function warmupTweetMedia(article) {
+        if (!article.querySelector('[data-testid="videoPlayer"], img[src*="video_thumb"]')) return;
         const context = getTweetContext(article);
         if (!context?.postId) return;
         try {
@@ -2496,7 +2798,7 @@ SOFTWARE.
                 ...state.config,
                 batchZipTemplate: templateInput.value.trim() || DEFAULT_BATCH_ZIP_TEMPLATE
             });
-            showToast(getBatchZipModalText('saved'));
+            showToast(getBatchZipModalText('saved'), 2400, 'done');
             closeModal();
         });
     }
@@ -2595,13 +2897,13 @@ SOFTWARE.
                 }
             }
             processAll();
-            showToast(t('toast.settingsSaved'));
+            showToast(t('toast.settingsSaved'), 2400, 'done');
             closeModal();
         });
     }
 
     function syncPostButton(button, postId) {
-        button.dataset.xedlPost = postId || '';
+        if (button.dataset.xedlPost !== postId) button.dataset.xedlPost = postId || '';
         setButtonState(button, state.activePosts.has(postId) ? 'loading' : historyState(postId));
     }
 
@@ -2746,7 +3048,7 @@ SOFTWARE.
     function isOwnInjectedNode(node) {
         if (!(node instanceof Element)) return false;
         if (node.id && node.id.startsWith(SCRIPT_ID)) return true;
-        if (node.classList && Array.from(node.classList).some(name => name.startsWith('xedl-'))) return true;
+        if (typeof node.className === 'string' && node.className.startsWith('xedl-')) return true;
         return Boolean(node.closest(`#${MODAL_ID}, #${TOAST_CONTAINER_ID}, .xedl-action-item, .xedl-floating-wrap, .xedl-batch-floating-wrap`));
     }
 
@@ -2759,6 +3061,7 @@ SOFTWARE.
 
     function observePage() {
         const articleSelector = 'article';
+        const relevant = 'img, video, time, a[href*="/status/"], div[role="group"], [data-testid="videoPlayer"]';
         let previousPath = location.pathname;
         const observer = new MutationObserver(mutations => {
             if (location.pathname !== previousPath) {
@@ -2775,15 +3078,18 @@ SOFTWARE.
                 if (mutation.type !== 'attributes' && !nodes.length) continue;
                 const parent = mutation.target.closest?.(articleSelector);
                 if (parent) {
-                    changed.add(parent);
+                    if (!changed.has(parent) && (mutation.type === 'attributes' ||
+                        nodes.some(node => node.matches(relevant) || (node.childElementCount && node.querySelector(relevant))))) {
+                        changed.add(parent);
+                    }
                 } else {
                     for (const node of nodes) {
                         if (!node.isConnected) continue;
                         if (node.matches(articleSelector)) changed.add(node);
-                        else node.querySelectorAll(articleSelector).forEach(article => changed.add(article));
+                        else if (node.childElementCount) node.querySelectorAll(articleSelector).forEach(article => changed.add(article));
                     }
                 }
-                if (!profileMediaChanged && isProfileMediaRoute()) {
+                if (!profileMediaChanged && !state.collection && isProfileMediaRoute()) {
                     const column = 'main, [data-testid="primaryColumn"]';
                     if (mutation.target.closest?.(column)) {
                         profileMediaChanged = mutation.type === 'attributes' || nodes.some(node =>
