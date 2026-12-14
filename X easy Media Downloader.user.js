@@ -7,7 +7,7 @@
 // @description:en Save X/Twitter photos, videos and GIFs, resume individual items, and export profile photos as ZIP archives.
 // @description:zh-CN 保存 X/Twitter 帖子的图片、视频和 GIF，按项续下，将个人主页图片批量打包为 ZIP，支持自定义文件名。
 // @description:zh-TW 儲存 X/Twitter 貼文的圖片、影片與 GIF，接續下載尚未儲存的項目，將個人頁面圖片打包為 ZIP，並自訂檔名。
-// @version      1.4.1
+// @version      1.4.2
 // @author       Fishknowsss
 // @namespace    https://greasyfork.org/users/1441951
 // @homepageURL  https://github.com/fishknowsss/x-easy-media-downloader
@@ -548,6 +548,9 @@ SOFTWARE.
                 --xedl-pane: #fff; --xedl-pane-glass: rgb(252 253 254 / 94%);
                 --xedl-control: rgb(241 241 241 / 78%); --xedl-rim: rgb(255 255 255 / 54%);
                 --xedl-glint: rgb(255 255 255 / 20%); --xedl-focus: #0069a5;
+                --xedl-button-face: linear-gradient(150deg, #ffffffec, #f1f5f8cf);
+                --xedl-button-border: #dfe6eb; --xedl-button-rim: #fff;
+                --xedl-button-hover: linear-gradient(155deg, rgb(255 255 255 / 55%), transparent 62%), rgb(29 155 240 / 10%);
                 --xedl-action: #0f1419; --xedl-on-action: #fff; --xedl-field: rgb(255 255 255 / 66%);
                 --xedl-shadow: rgb(0 0 0 / 12%); --xedl-scheme: light;
                 --xedl-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -559,6 +562,9 @@ SOFTWARE.
                 --xedl-pane: #191e23; --xedl-pane-glass: rgb(26 31 36 / 94%);
                 --xedl-control: rgb(54 54 54 / 72%); --xedl-rim: rgb(255 255 255 / 18%);
                 --xedl-glint: rgb(255 255 255 / 8%); --xedl-focus: #56b3f4;
+                --xedl-button-face: linear-gradient(150deg, #2c3338bd, #191d21b0);
+                --xedl-button-border: #333b41; --xedl-button-rim: #ffffff1c;
+                --xedl-button-hover: linear-gradient(155deg, var(--xedl-glint), transparent 62%), rgb(29 155 240 / 16%);
                 --xedl-action: #eff3f4; --xedl-on-action: #0f1419; --xedl-field: rgb(10 10 10 / 55%);
                 --xedl-shadow: rgb(0 0 0 / 30%); --xedl-scheme: dark;
                 --xedl-elevation: 0 2px 5px rgb(0 0 0 / 16%), 0 8px 26px var(--xedl-shadow);
@@ -572,10 +578,12 @@ SOFTWARE.
                 box-shadow: inset 0 1px 0 var(--xedl-rim);
                 transition: transform 160ms var(--xedl-ease-out), color 180ms ease, border-color 180ms ease, background-color 180ms ease;
             }
-            .xedl-button { width: 32px; height: 32px; border-radius: 50%; padding: 0; background: transparent;
-                color: var(--xedl-muted); border-color: transparent; box-shadow: none; }
+            .xedl-button { width: 32px; height: 32px; border-radius: 50%; padding: 0;
+                background: var(--xedl-button-face); border-color: var(--xedl-button-border);
+                box-shadow: inset 0 1px 0 var(--xedl-button-rim), 0 1px 2px rgb(15 20 25 / 5%); }
             @media (hover: hover) and (pointer: fine) {
-                .xedl-button:hover, .xedl-floating-button:hover { color: var(--xedl-blue); background-color: rgb(29 155 240 / 10%); border-color: transparent; }
+                .xedl-button:hover { color: var(--xedl-blue); background: var(--xedl-button-hover); border-color: rgb(29 155 240 / 28%); }
+                .xedl-floating-button:hover { color: var(--xedl-blue); background-color: rgb(29 155 240 / 10%); border-color: transparent; }
                 :is(.xedl-button, .xedl-floating-button).xedl-state-idle:hover .xedl-dl-arrow { transform: translateY(1.4px); }
             }
             .xedl-button:active, .xedl-floating-button:active, .xedl-btn:active { transform: scale(.95); }

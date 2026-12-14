@@ -3,11 +3,11 @@
 在 X / Twitter 的帖子里保存图片、视频和 GIF。多图帖可以只选几张，下次打开时再补齐。想收藏某个账号的一组图片，可以在个人主页挑选后打包成 ZIP。
 
 [从 Greasy Fork 安装](https://greasyfork.org/zh-CN/scripts/572221-x-easy-media-downloader)　｜　[从 GitHub 安装](https://raw.githubusercontent.com/fishknowsss/x-easy-media-downloader/main/X%20easy%20Media%20Downloader.user.js)<br>
-[v1.4.1 更新说明](RELEASE_NOTES_v1.4.1.md)　｜　[反馈问题](https://github.com/fishknowsss/x-easy-media-downloader/issues)
+[v1.4.2 更新说明](RELEASE_NOTES_v1.4.2.md)　｜　[反馈问题](https://github.com/fishknowsss/x-easy-media-downloader/issues)
 
 ## 安装后，从哪里下载？
 
-先安装 [Tampermonkey](https://www.tampermonkey.net/)，再从上面两个入口任选一个安装脚本。刷新已经打开的 X 页面，在带有媒体的帖子下方找下载箭头。
+先安装 [Tampermonkey](https://www.tampermonkey.net/)，再从上面两个入口任选一个安装脚本。刷新 X 页面，在带有媒体的帖子下方，点击分享图标右侧的圆形下载按钮。鼠标移上去时，箭头会变成蓝色。
 
 <picture>
   <source media="(max-width: 640px)" srcset="docs/screenshots/download-entries-mobile-light.webp">
@@ -29,14 +29,16 @@
 
 ## 一条帖子分几次保存
 
-假设一条帖子有 4 项媒体，你已经保存了第 3 项。下次打开时，第 3 项会标记「已下载」，其余 3 项自动勾选。图中打开了「打包为 ZIP」，所以按钮显示「下载 ZIP (3)」。
+假设一条帖子有 4 项媒体，你已经保存了第 3 项。下次打开时，第 3 项会标记「已下载」，其余 3 项自动勾选。打开「打包为 ZIP」，就能一次保存第 1、2、4 项。
 
 <picture>
   <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/screenshots/media-picker-mobile-dark.webp">
   <source media="(max-width: 640px)" srcset="docs/screenshots/media-picker-mobile-light.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/media-picker-dark.webp">
-  <img src="docs/screenshots/media-picker-light.webp" width="636" alt="同帖有图片、视频和 GIF。第 3 项已下载，第 1、2、4 项已选中，准备打包为 ZIP">
+  <img src="docs/screenshots/media-picker-light.webp" width="636" alt="灰底图标依次代表图片、视频、图片和 GIF。第 3 项已下载，其余 3 项已勾选，准备打包为 ZIP">
 </picture>
+
+图中用灰底图标代替示例素材，实际使用时会显示帖子里的媒体缩略图。
 
 - 点缩略图可切换选择。要连选一段，先点第一项，再按住 `Shift` 点最后一项。
 - 「全选」控制整批内容，包括尚未滚动到的图片。取消勾选可清空选择。要恢复上图的选择，点「只选未下载」。
