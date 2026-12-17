@@ -3,11 +3,11 @@
 在 X / Twitter 的帖子里保存图片、视频和 GIF。多图帖可以只选几张，下次打开时再补齐。想收藏某个账号的一组图片，可以在个人主页挑选后打包成 ZIP。
 
 [从 Greasy Fork 安装](https://greasyfork.org/zh-CN/scripts/572221-x-easy-media-downloader)　｜　[从 GitHub 安装](https://raw.githubusercontent.com/fishknowsss/x-easy-media-downloader/main/X%20easy%20Media%20Downloader.user.js)<br>
-[v1.4.2 更新说明](RELEASE_NOTES_v1.4.2.md)　｜　[反馈问题](https://github.com/fishknowsss/x-easy-media-downloader/issues)
+[v1.4.3 更新说明](RELEASE_NOTES_v1.4.3.md)　｜　[反馈问题](https://github.com/fishknowsss/x-easy-media-downloader/issues)
 
 ## 安装后，从哪里下载？
 
-先安装 [Tampermonkey](https://www.tampermonkey.net/)，再从上面两个入口任选一个安装脚本。刷新 X 页面，在带有媒体的帖子下方，点击分享图标右侧的圆形下载按钮。鼠标移上去时，箭头会变成蓝色。
+先安装 [Tampermonkey](https://www.tampermonkey.net/)，再从上面两个入口任选一个安装脚本。刷新 X 页面，在带有媒体的帖子下方，点击分享图标旁的圆形下载按钮。窄屏时间线如果保留了头像列，按钮会移到头像下方，与回复图标同一行。鼠标移上去时，箭头会变成蓝色。
 
 <picture>
   <source media="(max-width: 640px)" srcset="docs/screenshots/download-entries-mobile-light.webp">
@@ -168,6 +168,13 @@ node --test tests/*.test.mjs
 ```
 
 测试覆盖媒体解析、去重、引用帖、超时重试和 ZIP 分包。截图取自脚本在独立浏览器环境中渲染的控件，账号、下载记录和媒体缩略图均为示例。
+
+操作栏和返回定位测试需要本机装有 Chrome。首次运行前安装 Playwright，测试会在独立的无头浏览器中加载模拟时间线，拦截所有页面请求，无需登录 X。
+
+```sh
+npm install --no-save --no-package-lock playwright
+node --test tests/timeline.browser.mjs
+```
 
 </details>
 

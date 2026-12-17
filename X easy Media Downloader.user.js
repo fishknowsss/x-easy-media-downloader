@@ -7,7 +7,7 @@
 // @description:en Save X/Twitter photos, videos and GIFs, resume individual items, and export profile photos as ZIP archives.
 // @description:zh-CN 保存 X/Twitter 帖子的图片、视频和 GIF，按项续下，将个人主页图片批量打包为 ZIP，支持自定义文件名。
 // @description:zh-TW 儲存 X/Twitter 貼文的圖片、影片與 GIF，接續下載尚未儲存的項目，將個人頁面圖片打包為 ZIP，並自訂檔名。
-// @version      1.4.2
+// @version      1.4.3
 // @author       Fishknowsss
 // @namespace    https://greasyfork.org/users/1441951
 // @homepageURL  https://github.com/fishknowsss/x-easy-media-downloader
@@ -569,16 +569,18 @@ SOFTWARE.
                 --xedl-shadow: rgb(0 0 0 / 30%); --xedl-scheme: dark;
                 --xedl-elevation: 0 2px 5px rgb(0 0 0 / 16%), 0 8px 26px var(--xedl-shadow);
             }
-            article div[role="group"]:has(> .xedl-action-item) { min-height: 32px; }
-            .xedl-action-item { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; margin-inline-start: 4px; flex: 0 0 auto; overflow-anchor: none; }
+            /* Reserve only inline space. X measures virtualized cells before buttons mount. */
+            .xedl-action-item { position: relative; display: flex; align-self: stretch; align-items: center; justify-content: center;
+                width: 32px; margin-inline-start: 4px; flex: none; overflow-anchor: none; }
+            .xedl-action-item.xedl-in-gutter { position: absolute; inset-block: 0; inset-inline-start: -44px; margin: 0; }
             .xedl-button, .xedl-floating-button {
-                position: relative; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+                box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
                 font: inherit; cursor: pointer; color: var(--xedl-ink); border: 1px solid var(--xedl-border);
                 background: linear-gradient(155deg, var(--xedl-glint), transparent 56%), var(--xedl-control);
                 box-shadow: inset 0 1px 0 var(--xedl-rim);
                 transition: transform 160ms var(--xedl-ease-out), color 180ms ease, border-color 180ms ease, background-color 180ms ease;
             }
-            .xedl-button { width: 32px; height: 32px; border-radius: 50%; padding: 0;
+            .xedl-button { position: absolute; width: 32px; height: 32px; border-radius: 50%; padding: 0;
                 background: var(--xedl-button-face); border-color: var(--xedl-button-border);
                 box-shadow: inset 0 1px 0 var(--xedl-button-rim), 0 1px 2px rgb(15 20 25 / 5%); }
             @media (hover: hover) and (pointer: fine) {
@@ -625,7 +627,7 @@ SOFTWARE.
             .xedl-icon { display: inline-flex; align-items: center; justify-content: center; }
             .xedl-floating-wrap { position: fixed; z-index: 2147483640; left: 16px; top: 50%; transform: translateY(-50%); overflow-anchor: none; }
             .xedl-batch-floating-wrap { position: fixed; z-index: 2147483640; left: 66.666vw; bottom: 24px; transform: translateX(-50%); overflow-anchor: none; }
-            .xedl-floating-button { min-width: 44px; height: 44px; padding: 0 15px; border-radius: 999px;
+            .xedl-floating-button { position: relative; min-width: 44px; height: 44px; padding: 0 15px; border-radius: 999px;
                 background-color: var(--xedl-pane); box-shadow: inset 0 1px 0 var(--xedl-rim), 0 2px 6px var(--xedl-shadow); }
             .xedl-floating-button span { font-size: 14px; font-weight: 600; }
             #${TOAST_CONTAINER_ID} {
@@ -2915,12 +2917,37 @@ SOFTWARE.
         setButtonState(button, state.activePosts.has(postId) ? 'loading' : historyState(postId));
     }
 
+    // Narrow timelines can run out of room for counts. Use the avatar column
+    // only when it exists, leaving full-width detail rows alone.
+    const actionBarObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(entries => {
+        const changes = [];
+        for (const { target: bar, contentRect } of entries) {
+            if (!bar.isConnected || !contentRect.width) continue;
+            const item = bar.querySelector(':scope > .xedl-action-item');
+            if (!item) continue;
+            let useGutter = false;
+            if (contentRect.width < 340) {
+                const article = bar.closest('article');
+                const style = getComputedStyle(bar);
+                if (article && style.position !== 'static') {
+                    const post = article.getBoundingClientRect();
+                    const row = bar.getBoundingClientRect();
+                    const space = style.direction === 'rtl' ? post.right - row.right : row.left - post.left;
+                    useGutter = space >= 48;
+                }
+            }
+            changes.push([item, useGutter]);
+        }
+        for (const [item, useGutter] of changes) item.classList.toggle('xedl-in-gutter', useGutter);
+    }) : null;
+
     function createTimelineButton(article) {
         const actionGroup = article.querySelector('div[role="group"]');
         if (!actionGroup) return;
         const existingButton = actionGroup.querySelector('.xedl-button');
         if (existingButton) {
             if (!quickHasMedia(article) && !existingButton.classList.contains('xedl-state-loading')) {
+                actionBarObserver?.unobserve(actionGroup);
                 existingButton.closest('.xedl-action-item')?.remove();
                 return;
             }
@@ -2936,6 +2963,7 @@ SOFTWARE.
         const button = createButton();
         wrapper.appendChild(button);
         actionGroup.appendChild(wrapper);
+        actionBarObserver?.observe(actionGroup);
         syncPostButton(button, context.postId);
 
         button.addEventListener('mouseenter', () => {
