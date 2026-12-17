@@ -1,22 +1,26 @@
 # X easy Media Downloader
 
-在 X / Twitter 的帖子里保存图片、视频和 GIF。多图帖可以只选几张，下次打开时再补齐。想收藏某个账号的一组图片，可以在个人主页挑选后打包成 ZIP。
+在 X / Twitter 时间线上直接看浏览量，保存帖子里的图片、视频和 GIF。多图帖可以分次保存，也可以从个人主页挑选图片，打包成 ZIP。
 
 [从 Greasy Fork 安装](https://greasyfork.org/zh-CN/scripts/572221-x-easy-media-downloader)　｜　[从 GitHub 安装](https://raw.githubusercontent.com/fishknowsss/x-easy-media-downloader/main/X%20easy%20Media%20Downloader.user.js)<br>
-[v1.4.3 更新说明](RELEASE_NOTES_v1.4.3.md)　｜　[反馈问题](https://github.com/fishknowsss/x-easy-media-downloader/issues)
+[v1.5.0 更新说明](RELEASE_NOTES_v1.5.0.md)　｜　[反馈问题](https://github.com/fishknowsss/x-easy-media-downloader/issues)
 
 ## 安装后，从哪里下载？
 
-先安装 [Tampermonkey](https://www.tampermonkey.net/)，再从上面两个入口任选一个安装脚本。刷新 X 页面，在带有媒体的帖子下方，点击分享图标旁的圆形下载按钮。窄屏时间线如果保留了头像列，按钮会移到头像下方，与回复图标同一行。鼠标移上去时，箭头会变成蓝色。
+先安装 [Tampermonkey](https://www.tampermonkey.net/)，再从上面两个入口任选一个安装脚本。刷新 X 页面，找到带图片或视频的帖子，点击分享图标右边的圆形下载按钮。鼠标移上去时，箭头会变成蓝色。
 
 <picture>
-  <source media="(max-width: 640px)" srcset="docs/screenshots/download-entries-mobile-light.webp">
-  <img src="docs/screenshots/download-entries-light.webp" width="780" alt="浅色界面。帖子操作栏末尾是下载箭头，媒体查看页有下载媒体按钮，个人媒体页有批量下载按钮">
+  <source media="(max-width: 640px)" srcset="docs/screenshots/timeline-media-narrow.webp">
+  <img src="docs/screenshots/timeline-media.webp" width="598" alt="SpaceX 的 Liftoff! 发射视频帖。操作栏保留 Grok、书签和分享，脚本显示浏览量和圆形下载按钮">
 </picture>
 
+上图截自 [SpaceX 的发射视频帖](https://x.com/SpaceX/status/2133447168891502808)。[窄屏下](docs/screenshots/timeline-media-narrow.webp)，如果操作栏空间不足且左侧有头像列，下载按钮会移到头像下方，与回复图标同一行。
+
 <picture>
-  <source media="(max-width: 640px)" srcset="docs/screenshots/download-entries-mobile-dark.webp">
-  <img src="docs/screenshots/download-entries-dark.webp" width="780" alt="深色界面下的帖子下载箭头、下载媒体和批量下载按钮">
+  <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/screenshots/download-entries-mobile-dark.webp">
+  <source media="(max-width: 640px)" srcset="docs/screenshots/download-entries-mobile-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/download-entries-dark.webp">
+  <img src="docs/screenshots/download-entries-light.webp" width="780" alt="三个下载入口。帖子下的圆形箭头、查看媒体时的下载媒体按钮和个人主页的批量下载按钮">
 </picture>
 
 | 在哪里 | 点击后会发生什么 |
@@ -26,6 +30,21 @@
 | 个人主页的「媒体」页 | 点击「批量下载」，从当前滚动位置向下收集这个账号的图片。 |
 
 图片优先请求原图。视频会选取可用 MP4 中码率最高的版本，X 上的 GIF 通常也会保存为 MP4。转帖和引用帖中的媒体也会尝试解析。
+
+## 直接在时间线看浏览量
+
+点赞和 Grok 之间的柱状图和数字表示浏览量。把鼠标停在数字上，可以查看完整次数。[操作栏较窄时](docs/screenshots/timeline-views-narrow.webp)，浏览量会移到发布时间旁。
+
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/screenshots/timeline-views-narrow.webp">
+  <img src="docs/screenshots/timeline-views.webp" width="598" alt="X 官方账号的纯文字帖 no plans just posts，截图时显示 365.1 万次查看">
+</picture>
+
+[X 官方账号的这条纯文字帖](https://x.com/X/status/2128957890169864298)也有浏览量。转帖显示原帖的浏览量，引用帖显示发出引用的那条帖子的浏览量。
+
+脚本只读 X 已加载的帖子数据，不会逐条请求详情。浏览量可能随页面刷新而变化。X 已经显示浏览量、未提供数字，或脚本管理器无法读取页面数据时，脚本会跳过这条帖子。
+
+这项功能默认开启。右键点击下载按钮，进入「设置」，可以关闭「在时间线显示浏览量」。
 
 ## 一条帖子分几次保存
 
@@ -97,7 +116,7 @@
 
 <picture>
   <source media="(max-width: 760px)" srcset="docs/screenshots/appearance-stacked.webp">
-  <img src="docs/screenshots/appearance-wide.webp" width="1060" alt="下载设置。文件名模板由账号、帖子 ID 和序号构成，下方有预览、本地历史和移动端 ZIP 开关">
+  <img src="docs/screenshots/appearance-wide.webp" width="1060" alt="下载设置。文件名模板下方有预览、本地历史、移动端 ZIP 和在时间线显示浏览量三个开关">
 </picture>
 
 默认模板保留作者和发布时间。要从文件名找回原帖，建议换成第二种。
@@ -167,9 +186,9 @@ node --check 'X easy Media Downloader.user.js'
 node --test tests/*.test.mjs
 ```
 
-测试覆盖媒体解析、去重、引用帖、超时重试和 ZIP 分包。截图取自脚本在独立浏览器环境中渲染的控件，账号、下载记录和媒体缩略图均为示例。
+测试覆盖媒体解析、去重、引用帖、超时重试和 ZIP 分包。SpaceX 和 X 的帖子截自运行脚本的 X 网页，数字为截图时的读数。其余配图单独展示脚本控件，使用示例账号、下载记录和缩略图。
 
-操作栏和返回定位测试需要本机装有 Chrome。首次运行前安装 Playwright，测试会在独立的无头浏览器中加载模拟时间线，拦截所有页面请求，无需登录 X。
+操作栏、浏览量和返回定位测试需要本机装有 Chrome。首次运行前安装 Playwright，测试会在独立的无头浏览器中加载模拟时间线，拦截所有页面请求，无需登录 X。
 
 ```sh
 npm install --no-save --no-package-lock playwright

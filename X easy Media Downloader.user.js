@@ -3,11 +3,11 @@
 // @name:en      X easy Media Downloader
 // @name:zh-CN   X easy Media Downloader
 // @name:zh-TW   X easy Media Downloader
-// @description  Save X/Twitter photos, videos and GIFs, resume individual items, and export profile photos as ZIP archives.
-// @description:en Save X/Twitter photos, videos and GIFs, resume individual items, and export profile photos as ZIP archives.
-// @description:zh-CN 保存 X/Twitter 帖子的图片、视频和 GIF，按项续下，将个人主页图片批量打包为 ZIP，支持自定义文件名。
-// @description:zh-TW 儲存 X/Twitter 貼文的圖片、影片與 GIF，接續下載尚未儲存的項目，將個人頁面圖片打包為 ZIP，並自訂檔名。
-// @version      1.4.3
+// @description  Save X/Twitter photos, videos and GIFs, resume individual items, customize filenames, export profile photos as ZIP archives and see view counts in the timeline.
+// @description:en Save X/Twitter photos, videos and GIFs, resume individual items, customize filenames, export profile photos as ZIP archives and see view counts in the timeline.
+// @description:zh-CN 保存 X/Twitter 帖子中的图片、视频和 GIF，支持按项续下、自定义文件名和个人主页图片打包为 ZIP。可直接在时间线查看浏览量。
+// @description:zh-TW 儲存 X/Twitter 貼文的圖片、影片與 GIF，接續下載尚未儲存的項目，自訂檔名，將個人頁面圖片打包為 ZIP，並在時間軸上查看瀏覽次數。
+// @version      1.5.0
 // @author       Fishknowsss
 // @namespace    https://greasyfork.org/users/1441951
 // @homepageURL  https://github.com/fishknowsss/x-easy-media-downloader
@@ -126,6 +126,7 @@ SOFTWARE.
         filenameTemplate: DEFAULT_FILENAME_TEMPLATE,
         batchZipTemplate: DEFAULT_BATCH_ZIP_TEMPLATE,
         rememberHistory: true,
+        showViewCounts: true,
         zipOnMobile: true
     });
 
@@ -154,6 +155,7 @@ SOFTWARE.
                 template: '文件名模板',
 
                 rememberHistory: '记录本地下载历史',
+                showViewCounts: '在时间线显示浏览量',
                 zipOnMobile: '移动端多媒体打包为 ZIP',
                 preview: '文件名预览',
                 restore: '恢复默认',
@@ -214,6 +216,7 @@ SOFTWARE.
                 template: 'File name template',
 
                 rememberHistory: 'Remember local download history',
+                showViewCounts: 'Show view counts in the timeline',
                 zipOnMobile: 'Package multi-media downloads as ZIP on mobile',
                 preview: 'Preview',
                 restore: 'Restore defaults',
@@ -548,6 +551,7 @@ SOFTWARE.
                 --xedl-pane: #fff; --xedl-pane-glass: rgb(252 253 254 / 94%);
                 --xedl-control: rgb(241 241 241 / 78%); --xedl-rim: rgb(255 255 255 / 54%);
                 --xedl-glint: rgb(255 255 255 / 20%); --xedl-focus: #0069a5;
+                --xedl-view-color: #536471;
                 --xedl-button-face: linear-gradient(150deg, #ffffffec, #f1f5f8cf);
                 --xedl-button-border: #dfe6eb; --xedl-button-rim: #fff;
                 --xedl-button-hover: linear-gradient(155deg, rgb(255 255 255 / 55%), transparent 62%), rgb(29 155 240 / 10%);
@@ -562,6 +566,7 @@ SOFTWARE.
                 --xedl-pane: #191e23; --xedl-pane-glass: rgb(26 31 36 / 94%);
                 --xedl-control: rgb(54 54 54 / 72%); --xedl-rim: rgb(255 255 255 / 18%);
                 --xedl-glint: rgb(255 255 255 / 8%); --xedl-focus: #56b3f4;
+                --xedl-view-color: #8b98a5;
                 --xedl-button-face: linear-gradient(150deg, #2c3338bd, #191d21b0);
                 --xedl-button-border: #333b41; --xedl-button-rim: #ffffff1c;
                 --xedl-button-hover: linear-gradient(155deg, var(--xedl-glint), transparent 62%), rgb(29 155 240 / 16%);
@@ -570,6 +575,12 @@ SOFTWARE.
                 --xedl-elevation: 0 2px 5px rgb(0 0 0 / 16%), 0 8px 26px var(--xedl-shadow);
             }
             /* Reserve only inline space. X measures virtualized cells before buttons mount. */
+            .xedl-views { display: flex; align-self: center; align-items: center; flex: none; height: 0; margin-inline-start: 8px;
+                color: var(--xedl-view-color); font: 400 max(12px, .86667rem)/1.25 TwitterChirp, -apple-system, system-ui, sans-serif;
+                white-space: nowrap; overflow-anchor: none; }
+            [role="group"] > .xedl-views { flex: 1 1 0%; min-width: 0; margin: 0; }
+            .xedl-views > span { display: inline-flex; align-items: center; gap: 4px; }
+            .xedl-views svg { width: 1.25rem; height: 1.25rem; }
             .xedl-action-item { position: relative; display: flex; align-self: stretch; align-items: center; justify-content: center;
                 width: 32px; margin-inline-start: 4px; flex: none; overflow-anchor: none; }
             .xedl-action-item.xedl-in-gutter { position: absolute; inset-block: 0; inset-inline-start: -44px; margin: 0; }
@@ -2831,6 +2842,7 @@ SOFTWARE.
                 <div class="xedl-check-row">
                     <label class="xedl-check"><input id="${MODAL_ID}-remember" type="checkbox" /> <span>${t('modal.rememberHistory')}</span></label>
                     <label class="xedl-check"><input id="${MODAL_ID}-zip" type="checkbox" /> <span>${t('modal.zipOnMobile')}</span></label>
+                    <label class="xedl-check"><input id="${MODAL_ID}-views" type="checkbox" /> <span>${t('modal.showViewCounts')}</span></label>
                 </div>
                 <div class="xedl-actions">
                     <div class="xedl-actions-group">
@@ -2848,6 +2860,7 @@ SOFTWARE.
         const templateInput = modal.querySelector(`#${MODAL_ID}-template`);
         const rememberInput = modal.querySelector(`#${MODAL_ID}-remember`);
         const zipInput = modal.querySelector(`#${MODAL_ID}-zip`);
+        const viewsInput = modal.querySelector(`#${MODAL_ID}-views`);
         const preview = modal.querySelector(`#${MODAL_ID}-preview`);
         mountDialog(modal, closeModal);
 
@@ -2870,6 +2883,7 @@ SOFTWARE.
         templateInput.value = state.config.filenameTemplate;
         rememberInput.checked = state.config.rememberHistory;
         zipInput.checked = state.config.zipOnMobile;
+        viewsInput.checked = state.config.showViewCounts;
         updatePreview();
 
         bindTemplateEditor(templateInput, ['user-id', 'user-name', 'post-id', 'post-time', 'media-type', 'index', 'ext'], updatePreview);
@@ -2878,6 +2892,7 @@ SOFTWARE.
             templateInput.value = DEFAULT_FILENAME_TEMPLATE;
             rememberInput.checked = DEFAULT_CONFIG.rememberHistory;
             zipInput.checked = DEFAULT_CONFIG.zipOnMobile;
+            viewsInput.checked = DEFAULT_CONFIG.showViewCounts;
             updatePreview();
         });
 
@@ -2889,6 +2904,7 @@ SOFTWARE.
                 filenameTemplate: templateInput.value.trim() || DEFAULT_FILENAME_TEMPLATE,
                 batchZipTemplate: state.config.batchZipTemplate || DEFAULT_BATCH_ZIP_TEMPLATE,
                 rememberHistory: rememberInput.checked,
+                showViewCounts: viewsInput.checked,
                 zipOnMobile: zipInput.checked
             };
             const rememberChanged = state.config.rememberHistory !== nextConfig.rememberHistory;
@@ -2917,6 +2933,87 @@ SOFTWARE.
         setButtonState(button, state.activePosts.has(postId) ? 'loading' : historyState(postId));
     }
 
+    // X omits viewCount on the action buttons but still supplies tweet.views.
+    // Stay within this row, never fetch individual posts or follow quoted tweets.
+    function readTimelineViews(bar, postId) {
+        try {
+            const node = bar.wrappedJSObject || bar;
+            const key = Object.keys(node).find(name => name.startsWith('__reactFiber$'));
+            if (!key) return;
+            let fiber = node[key];
+            const props = node[key.replace('Fiber', 'Props')];
+            if (props && fiber?.memoizedProps !== props && fiber?.alternate?.memoizedProps === props) {
+                fiber = fiber.alternate;
+            }
+            for (let depth = 0; fiber && depth < 16; depth++, fiber = fiber.return) {
+                const tweet = fiber.memoizedProps?.tweet;
+                const post = tweet?.retweeted_status || tweet;
+                if (post?.id_str !== postId) continue;
+                if (post.views?.state !== 'EnabledWithCount') return;
+                const raw = post.views.count;
+                const count = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+                return Number.isSafeInteger(count) && count >= 0 ? count : undefined;
+            }
+        } catch {
+            // Some script managers isolate page objects. Downloads still work.
+        }
+    }
+
+    const viewFormatters = new Map();
+    const viewsByBar = new WeakMap();
+
+    function placeViewCount(entry) {
+        const anchor = entry.compact ? entry.timeLink : entry.likeSlot;
+        if (entry.badge.previousElementSibling !== anchor) anchor.after(entry.badge);
+    }
+
+    function syncTimelineViews(article, bar, like) {
+        const previous = viewsByBar.get(bar);
+        const existing = article.querySelector('.xedl-views');
+        const timeLink = article.querySelector('a[href*="/status/"] time')?.closest('a');
+        const postId = parseTweetIdentifiers(timeLink?.href)?.postId;
+        let count;
+        if (state.config.showViewCounts && like && postId && parseTweetIdentifiers(location.href)?.postId !== postId &&
+            !bar.querySelector('a[href*="/analytics"]')) {
+            count = readTimelineViews(bar, postId);
+        }
+        if (count == null) {
+            existing?.remove();
+            viewsByBar.delete(bar);
+            return;
+        }
+
+        let likeSlot = like;
+        while (likeSlot.parentElement !== bar) likeSlot = likeSlot.parentElement;
+        const badge = existing || document.createElement('span');
+        if (!existing) {
+            badge.className = 'xedl-views';
+            badge.innerHTML = `<span role="img"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                aria-hidden="true"><path d="M4 12v9M9.3 3v18M14.7 7v14M20 10v11"/></svg><span></span></span>`;
+        }
+        const lang = getLangCode();
+        const zh = lang === 'zh-CN';
+        if (!viewFormatters.has(lang)) {
+            viewFormatters.set(lang, {
+                full: new Intl.NumberFormat(lang),
+                compact: new Intl.NumberFormat(lang, { notation: 'compact', maximumFractionDigits: 1 })
+            });
+        }
+        const formatters = viewFormatters.get(lang);
+        const full = formatters.full.format(count);
+        const label = zh ? `${full} 次查看` : `${full} ${count === 1 ? 'view' : 'views'}`;
+        const content = badge.firstElementChild;
+        if (content.title !== label) {
+            content.title = label;
+            content.setAttribute('aria-label', label);
+            content.lastElementChild.textContent = count < (zh ? 10000 : 1000) ? full : formatters.compact.format(count);
+        }
+        const entry = { badge, timeLink, likeSlot, compact: previous?.compact || false };
+        viewsByBar.set(bar, entry);
+        placeViewCount(entry);
+        return !previous;
+    }
+
     // Narrow timelines can run out of room for counts. Use the avatar column
     // only when it exists, leaving full-width detail rows alone.
     const actionBarObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(entries => {
@@ -2924,9 +3021,9 @@ SOFTWARE.
         for (const { target: bar, contentRect } of entries) {
             if (!bar.isConnected || !contentRect.width) continue;
             const item = bar.querySelector(':scope > .xedl-action-item');
-            if (!item) continue;
+            const views = viewsByBar.get(bar);
             let useGutter = false;
-            if (contentRect.width < 340) {
+            if (item && contentRect.width < 340) {
                 const article = bar.closest('article');
                 const style = getComputedStyle(bar);
                 if (article && style.position !== 'static') {
@@ -2936,18 +3033,38 @@ SOFTWARE.
                     useGutter = space >= 48;
                 }
             }
-            changes.push([item, useGutter]);
+            // Allow four counter columns alongside Grok, bookmark, share and download.
+            if (views) views.compact = contentRect.width < 425;
+            changes.push([item, useGutter, views]);
         }
-        for (const [item, useGutter] of changes) item.classList.toggle('xedl-in-gutter', useGutter);
+        for (const [item, useGutter, views] of changes) {
+            item?.classList.toggle('xedl-in-gutter', useGutter);
+            if (views) placeViewCount(views);
+        }
     }) : null;
 
-    function createTimelineButton(article) {
-        const actionGroup = article.querySelector('div[role="group"]');
-        if (!actionGroup) return;
+    function syncTimelineBar(article) {
+        const like = article.querySelector('[role="group"] :is([data-testid="like"], [data-testid="unlike"])');
+        const bar = like?.closest('[role="group"]') || article.querySelector('div[role="group"]');
+        if (!bar || bar.closest('article') !== article) {
+            article.querySelector('.xedl-views')?.remove();
+            return;
+        }
+        const addedViews = syncTimelineViews(article, bar, like);
+        const addedButton = createTimelineButton(article, bar);
+        if (addedViews || addedButton) {
+            // A late control needs an initial measurement even if the bar didn't resize.
+            actionBarObserver?.unobserve(bar);
+            actionBarObserver?.observe(bar);
+        } else if (!viewsByBar.has(bar) && !bar.querySelector('.xedl-action-item')) {
+            actionBarObserver?.unobserve(bar);
+        }
+    }
+
+    function createTimelineButton(article, actionGroup) {
         const existingButton = actionGroup.querySelector('.xedl-button');
         if (existingButton) {
             if (!quickHasMedia(article) && !existingButton.classList.contains('xedl-state-loading')) {
-                actionBarObserver?.unobserve(actionGroup);
                 existingButton.closest('.xedl-action-item')?.remove();
                 return;
             }
@@ -2963,7 +3080,6 @@ SOFTWARE.
         const button = createButton();
         wrapper.appendChild(button);
         actionGroup.appendChild(wrapper);
-        actionBarObserver?.observe(actionGroup);
         syncPostButton(button, context.postId);
 
         button.addEventListener('mouseenter', () => {
@@ -2976,6 +3092,7 @@ SOFTWARE.
         }, true);
 
         bindDownloadMenu(button);
+        return true;
     }
 
     function findActiveMediaArticle() {
@@ -3054,7 +3171,7 @@ SOFTWARE.
     function processAll(articles = document.querySelectorAll('article')) {
         ensureStyles();
         for (const article of articles) {
-            if (article.isConnected) createTimelineButton(article);
+            if (article.isConnected) syncTimelineBar(article);
         }
         upsertFloatingButton();
         upsertBatchFloatingButton();
@@ -3085,7 +3202,7 @@ SOFTWARE.
         if (!(node instanceof Element)) return false;
         if (node.id && node.id.startsWith(SCRIPT_ID)) return true;
         if (typeof node.className === 'string' && node.className.startsWith('xedl-')) return true;
-        return Boolean(node.closest(`#${MODAL_ID}, #${TOAST_CONTAINER_ID}, .xedl-action-item, .xedl-floating-wrap, .xedl-batch-floating-wrap`));
+        return Boolean(node.closest(`#${MODAL_ID}, #${TOAST_CONTAINER_ID}, .xedl-action-item, .xedl-views, .xedl-floating-wrap, .xedl-batch-floating-wrap`));
     }
 
     function registerMenuCommands() {
@@ -3097,7 +3214,7 @@ SOFTWARE.
 
     function observePage() {
         const articleSelector = 'article';
-        const relevant = 'img, video, time, a[href*="/status/"], div[role="group"], [data-testid="videoPlayer"]';
+        const relevant = 'img, video, time, a[href*="/status/"], div[role="group"], [data-testid="videoPlayer"], [data-testid="like"], [data-testid="unlike"]';
         let previousPath = location.pathname;
         const observer = new MutationObserver(mutations => {
             if (location.pathname !== previousPath) {
@@ -3108,6 +3225,7 @@ SOFTWARE.
             const changed = new Set();
             let profileMediaChanged = false;
             for (const mutation of mutations) {
+                if (mutation.attributeName === 'href' && !mutation.target.querySelector('time')) continue;
                 if (isOwnInjectedNode(mutation.target)) continue;
                 const nodes = [...mutation.addedNodes, ...mutation.removedNodes]
                     .filter(node => node instanceof Element && !isOwnInjectedNode(node));
@@ -3137,7 +3255,7 @@ SOFTWARE.
             }
             if (changed.size || profileMediaChanged) scheduleProcess(changed);
         });
-        observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'srcset', 'poster'] });
+        observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'srcset', 'poster', 'href'] });
 
         window.addEventListener('load', () => scheduleProcess());
         window.navigation?.addEventListener('currententrychange', () => scheduleProcess());

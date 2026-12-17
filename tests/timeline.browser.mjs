@@ -10,7 +10,7 @@ const source = readFileSync(new URL('../X easy Media Downloader.user.js', import
 async function timeline(t, restoreByPost = false) {
     const browser = await chromium.launch({ channel: 'chrome', headless: true });
     t.after(() => browser.close());
-    const page = await browser.newPage({ viewport: { width: 640, height: 720 } });
+    const page = await browser.newPage({ locale: 'en-US', viewport: { width: 640, height: 720 } });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     t.after(() => assert.deepEqual(errors, []));
@@ -21,7 +21,7 @@ async function timeline(t, restoreByPost = false) {
             main { position: relative; max-width: 598px; }
             section { position: absolute; width: 100%; }
             article { padding-block: 12px; padding-inline: 64px 16px; overflow: hidden; }
-            article > a { display: block; height: 190px; }
+            header { display: flex; align-items: center; height: 20px; margin-bottom: 170px; }
             [role=group] { display: flex; position: relative; gap: 4px; margin-top: 12px; justify-content: space-between; }
             .count { display: flex; flex: 1; min-width: 0; }
             .grok { margin-right: 8px; }
@@ -38,7 +38,7 @@ async function timeline(t, restoreByPost = false) {
         const action = (name, count = '') =>
             `<button data-testid="${name}" class="native"><svg></svg>${count}</button>`;
         const post = id => `<section><article data-testid="tweet">
-            <a href="/example/status/${id}"><time>${id}</time></a>
+            <header><a href="/example/status/${id}"><time>${id}</time></a></header>
             <div data-testid="videoPlayer"></div>
             <div role="group">
                 <div class="count">${action('reply', 2)}</div>
@@ -61,6 +61,12 @@ async function timeline(t, restoreByPost = false) {
             observer.disconnect();
             main.classList.toggle('detail', !!detailId);
             main.innerHTML = detailId ? post(detailId) : Array.from({ length: 16 }, (_, i) => post(i + 1)).join('');
+            // The new X bar has no viewCount. The owner still has tweet.views.
+            for (const bar of main.querySelectorAll('[role=group]')) {
+                const id = bar.closest('article').querySelector('time').textContent;
+                const tweet = { id_str: id, views: { state: 'EnabledWithCount', count: 12345 } };
+                bar.__reactFiber$test = { memoizedProps: {}, return: { memoizedProps: { tweet } } };
+            }
             layout();
             for (const cell of main.children) observer.observe(cell);
         }
@@ -102,7 +108,7 @@ test('download button preserves native row and cell heights and centers with Gro
         const rect = icon.getBoundingClientRect();
         return rect.y + rect.height / 2;
     }));
-    assert.equal(centers.length, 7);
+    assert.equal(centers.length, 8);
     assert.ok(Math.max(...centers) - Math.min(...centers) < 0.5);
     const download = row.locator('.xedl-button');
     const rect = await download.boundingBox();
@@ -138,8 +144,9 @@ test('narrow timelines keep native spacing and keyboard access, wide rows recove
     await settled(page, 16);
     const rtl = await download.boundingBox();
     assert.ok(rtl.x > (await positions())[0] && rtl.x + rtl.width <= 375);
-    await page.locator('article > a').first().click();
+    await page.locator('article header a').first().click();
     await settled(page, 1);
+    assert.equal(await page.locator('.xedl-views').count(), 0);
     const detail = await page.locator('.xedl-button').boundingBox();
     assert.ok(detail.x >= 0 && detail.x + detail.width <= 375);
 });
@@ -162,7 +169,96 @@ test('late media and recycled cells do not move the following post or duplicate 
     });
     await settled(page, 16);
     assert.equal(await first.locator('.xedl-button').getAttribute('data-xedl-post'), '42');
+    assert.equal(await first.locator('.xedl-views').count(), 0);
     assert.equal(await nextTop(), original);
+});
+
+test('views match the visible post, including text, quotes and reposts, without requests', async t => {
+    const page = await timeline(t);
+    const requests = [];
+    page.on('request', request => requests.push(request.url()));
+    await page.evaluate(() => {
+        window.GM_xmlhttpRequest = () => { window.requested = true; };
+        document.documentElement.lang = 'zh-CN';
+        const bars = [...document.querySelectorAll('[role=group]')];
+        const tweet = i => bars[i].__reactFiber$test.return.memoizedProps.tweet;
+        bars[0].closest('article').querySelector('[data-testid=videoPlayer]').remove();
+        tweet(0).views.count = '7084';
+        tweet(1).quoted_status = { id_str: '99', views: { state: 'EnabledWithCount', count: 777 } };
+        tweet(2).id_str = '999';
+        tweet(2).retweeted_status = { id_str: '3', views: { state: 'EnabledWithCount', count: 642 } };
+        tweet(3).views.count = 0;
+        delete tweet(4).views.count;
+        tweet(5).views.state = 'Disabled';
+        tweet(6).views.count = -1;
+        tweet(7).views.count = 'invalid';
+        tweet(8).id_str = '100';
+        delete bars[9].__reactFiber$test;
+        bars[10].insertAdjacentHTML('beforeend', '<a href="/example/status/11/analytics">12K</a>');
+        const current = { memoizedProps: {}, return: { memoizedProps: { tweet: {
+            id_str: '12', views: { state: 'EnabledWithCount', count: 258 }
+        } } } };
+        bars[11].__reactFiber$test.alternate = current;
+        bars[11].__reactProps$test = current.memoizedProps;
+        Object.defineProperty(bars[12], '__reactFiber$test', { get() { throw Error('isolated'); } });
+    });
+    await page.addScriptTag({ content: source });
+    await settled(page, 15);
+    const posts = page.locator('article');
+    assert.deepEqual(await posts.evaluateAll(els => els.map(el => el.querySelector('.xedl-views')?.textContent ?? null)), [
+        '7,084', '1.2万', '642', '0', null, null, null, null, null, null, null, '258', null, '1.2万', '1.2万', '1.2万'
+    ]);
+    const badge = posts.nth(1).locator('.xedl-views [role=img]');
+    assert.equal(await badge.getAttribute('title'), '12,345 次查看');
+    assert.equal(await badge.getAttribute('aria-label'), '12,345 次查看');
+    assert.equal(await posts.first().locator('.xedl-button').count(), 0);
+    assert.equal(await page.evaluate(() => !!window.requested), false);
+    assert.deepEqual(requests, []);
+});
+
+test('view counts follow timestamp changes, move on resize and can be turned off', async t => {
+    const page = await timeline(t);
+    await page.evaluate(() => {
+        window.dayjs = () => ({ isValid: () => false });
+        window.GM_registerMenuCommand = (name, handler) => {
+            if (name.endsWith('Open settings')) window.showSettings = handler;
+        };
+    });
+    const first = page.locator('article').first();
+    const height = () => first.evaluate(el => el.offsetHeight);
+    const original = await height();
+    await page.addScriptTag({ content: source });
+    await settled(page, 16);
+    const badge = first.locator('.xedl-views');
+    assert.equal(await badge.textContent(), '12.3K');
+    assert.equal(await badge.evaluate(el => el.previousElementSibling.querySelector('button').dataset.testid), 'like');
+    await page.setViewportSize({ width: 390, height: 720 });
+    await first.locator('header .xedl-views').waitFor({ state: 'attached' });
+    assert.equal(await height(), original);
+    await first.evaluate(article => { article.querySelector('a').href = '/example/status/111'; });
+    await badge.waitFor({ state: 'detached' });
+    await first.evaluate(article => {
+        const tweet = article.querySelector('[role=group]').__reactFiber$test.return.memoizedProps.tweet;
+        tweet.id_str = '112';
+        tweet.views.count = 902;
+        article.querySelector('a').href = '/example/status/112';
+    });
+    await first.locator('header .xedl-views').waitFor({ state: 'attached' });
+    assert.equal(await badge.textContent(), '902');
+    await page.setViewportSize({ width: 640, height: 720 });
+    await first.locator('[role=group] .xedl-views').waitFor({ state: 'attached' });
+    await page.evaluate(() => window.showSettings());
+    await page.locator('#x-easy-download-modal-views').uncheck();
+    await page.locator('#x-easy-download-modal-save').click();
+    assert.equal(await page.locator('.xedl-views').count(), 0);
+    assert.equal(await page.locator('.xedl-button').count(), 16);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('x-easy-download:config')).showViewCounts), false);
+    await page.evaluate(() => window.showSettings());
+    await page.locator('#x-easy-download-modal-restore').click();
+    await page.locator('#x-easy-download-modal-save').click();
+    await settled(page, 16);
+    assert.equal(await page.locator('.xedl-views').count(), 16);
+    assert.equal(await height(), original);
 });
 
 for (const mode of ['scroll offset', 'post anchor']) {
@@ -183,9 +279,11 @@ async function checkReturn(page) {
     for (let i = 0; i < 3; i++) {
         await link.click();
         await settled(page, 1);
+        assert.equal(await page.locator('.xedl-views').count(), 0);
         const detailHeight = await page.locator('[role=group]').evaluate(el => el.offsetHeight);
         await page.goBack();
         await settled(page, 16);
+        assert.equal(await page.locator('.xedl-views').count(), 16);
         observed.push({ detailHeight, onBack: await page.evaluate(() => window.restoredTop) - start, afterScan: await top() - start });
     }
     assert.deepEqual(observed, Array(3).fill({ detailHeight: 48, onBack: 0, afterScan: 0 }));
